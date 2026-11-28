@@ -10,6 +10,7 @@ from xai_inv.metrics import (
     as_targets,
     compute_metrics,
     cosine_similarity,
+    random_baseline,
     spearman_similarity,
     top_k_jaccard,
 )
@@ -44,6 +45,24 @@ def test_cosine_similarity():
     assert np.isnan(cosine_similarity(np.array([]), np.array([])))
 
 
+def test_random_baseline_is_seeded_and_near_chance():
+    original = np.linspace(-1, 1, 200)
+    transformed = original * 2
+    a = random_baseline(original, transformed, 0.1, 50, np.random.default_rng(0))
+    b = random_baseline(original, transformed, 0.1, 50, np.random.default_rng(0))
+
+    assert a == b
+    assert set(a) == {"spearman", "top_k_jaccard", "cosine"}
+    assert abs(a["spearman"]) < 0.05
+    assert abs(a["cosine"]) < 0.05
+    assert a["top_k_jaccard"] < 0.15
+
+
+def test_random_baseline_is_nan_for_too_short_vectors():
+    result = random_baseline(np.array([1.0]), np.array([2.0]), 0.5, 5, np.random.default_rng(0))
+    assert np.isnan(result["spearman"])
+
+
 def test_identical_attributions_have_perfect_metrics():
     scores = np.array([0.1, -0.8, 0.3, 0.6])
     assert cosine_similarity(scores, scores) == pytest.approx(1.0)
@@ -74,8 +93,9 @@ def test_compute_metrics_aligns_pairs_without_saved_mapping(tmp_path, monkeypatc
     ).to_parquet(tmp_path / "explanations.parquet", index=False)
     cfg = OmegaConf.create(
         {
+            "seed": 42,
             "paths": {"interim": str(tmp_path)},
-            "metrics": {"top_k_fraction": 0.5},
+            "metrics": {"top_k_fraction": 0.5, "n_random": 10},
             "alignment": {"model": "mbert", "method": "itermax", "device": "cpu"},
         }
     )
@@ -106,3 +126,7 @@ def test_compute_metrics_aligns_pairs_without_saved_mapping(tmp_path, monkeypatc
     assert result.top_k.tolist() == [2, 1]
     assert result.top_k_jaccard.tolist() == [1.0, 1.0]
     np.testing.assert_allclose(result.cosine, [1.0, 1.0])
+    assert (result.spearman_random < 1.0).all()
+    assert (
+        result.spearman_random.iloc[0] == pd.read_parquet(compute_metrics(cfg)).spearman_random[0]
+    )

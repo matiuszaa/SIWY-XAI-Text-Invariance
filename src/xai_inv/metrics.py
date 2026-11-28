@@ -21,7 +21,11 @@ METRIC_COLUMNS = [
     "top_k",
     "top_k_jaccard",
     "cosine",
+    "spearman_random",
+    "top_k_jaccard_random",
+    "cosine_random",
 ]
+SIMILARITY_NAMES = ["spearman", "top_k_jaccard", "cosine"]
 
 
 def as_targets(word_alignment) -> list[list[int]]:
@@ -76,6 +80,32 @@ def top_k_jaccard(
     return k, len(original_top & transformed_top) / len(original_top | transformed_top)
 
 
+def similarities(original: np.ndarray, transformed: np.ndarray, fraction: float) -> dict:
+    return {
+        "spearman": spearman_similarity(original, transformed),
+        "top_k_jaccard": top_k_jaccard(original, transformed, fraction)[1],
+        "cosine": cosine_similarity(original, transformed),
+    }
+
+
+def random_baseline(
+    original: np.ndarray,
+    transformed: np.ndarray,
+    fraction: float,
+    n_permutations: int,
+    rng: np.random.Generator,
+) -> dict[str, float]:
+    draws = pd.DataFrame(
+        [
+            similarities(original, rng.permutation(transformed), fraction)
+            for _ in range(n_permutations)
+        ],
+        columns=SIMILARITY_NAMES,
+        dtype=float,
+    )
+    return {name: float(draws[name].mean()) for name in SIMILARITY_NAMES}
+
+
 def compute_metrics(cfg: DictConfig) -> Path:
     interim_dir = Path(cfg.paths.interim)
     pairs_path = interim_dir / "filtered_pairs.parquet"
@@ -111,6 +141,7 @@ def compute_metrics(cfg: DictConfig) -> Path:
         )
 
     fraction = float(cfg.metrics.top_k_fraction)
+    n_random = int(cfg.metrics.n_random)
     main = explanations[explanations.run.eq("main")]
     methods = sorted(main.method.unique())
     scores = {(row.text_key, row.method): row.scores for row in main.itertuples(index=False)}
@@ -134,7 +165,10 @@ def compute_metrics(cfg: DictConfig) -> Path:
             original, transformed = align_attributions(
                 scores[keys[0], method], scores[keys[1], method], word_alignment
             )
-            k, jaccard = top_k_jaccard(original, transformed, fraction)
+            rng = np.random.default_rng(
+                [int(cfg.seed), int(text_key(f"{pair.pair_id}:{method}"), 16)]
+            )
+            baseline = random_baseline(original, transformed, fraction, n_random, rng)
             rows.append(
                 {
                     "pair_id": pair.pair_id,
@@ -144,10 +178,9 @@ def compute_metrics(cfg: DictConfig) -> Path:
                     "word_alignment": word_alignment,
                     "alignment_coverage": alignment_coverage(word_alignment),
                     "n_aligned_words": len(original),
-                    "spearman": spearman_similarity(original, transformed),
-                    "top_k": k,
-                    "top_k_jaccard": jaccard,
-                    "cosine": cosine_similarity(original, transformed),
+                    "top_k": top_k_jaccard(original, transformed, fraction)[0],
+                    **similarities(original, transformed, fraction),
+                    **{f"{name}_random": value for name, value in baseline.items()},
                 }
             )
 

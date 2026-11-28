@@ -49,6 +49,7 @@ alignment:
 
 metrics:
   top_k_fraction: 0.1
+  n_random: 100
 
 wandb:
   project: siwy-xai-text-invariance
