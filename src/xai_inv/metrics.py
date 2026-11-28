@@ -20,6 +20,7 @@ METRIC_COLUMNS = [
     "spearman",
     "top_k",
     "top_k_jaccard",
+    "cosine",
 ]
 
 
@@ -50,6 +51,13 @@ def spearman_similarity(original: np.ndarray, transformed: np.ndarray) -> float:
     if len(original) < 2:
         return float("nan")
     return float(spearmanr(original, transformed).statistic)
+
+
+def cosine_similarity(original: np.ndarray, transformed: np.ndarray) -> float:
+    norm = np.linalg.norm(original) * np.linalg.norm(transformed)
+    if len(original) == 0 or norm == 0:
+        return float("nan")
+    return float(np.dot(original, transformed) / norm)
 
 
 def top_k_jaccard(
@@ -139,6 +147,7 @@ def compute_metrics(cfg: DictConfig) -> Path:
                     "spearman": spearman_similarity(original, transformed),
                     "top_k": k,
                     "top_k_jaccard": jaccard,
+                    "cosine": cosine_similarity(original, transformed),
                 }
             )
 

@@ -9,6 +9,7 @@ from xai_inv.metrics import (
     align_attributions,
     as_targets,
     compute_metrics,
+    cosine_similarity,
     spearman_similarity,
     top_k_jaccard,
 )
@@ -36,8 +37,16 @@ def test_align_attributions_rejects_invalid_mapping():
         align_attributions([1.0], [2.0], [[1]])
 
 
+def test_cosine_similarity():
+    assert cosine_similarity(np.array([1.0, 0.0]), np.array([0.0, 2.0])) == 0.0
+    assert cosine_similarity(np.array([1.0, 2.0]), np.array([-2.0, -4.0])) == pytest.approx(-1.0)
+    assert np.isnan(cosine_similarity(np.zeros(2), np.array([1.0, 2.0])))
+    assert np.isnan(cosine_similarity(np.array([]), np.array([])))
+
+
 def test_identical_attributions_have_perfect_metrics():
     scores = np.array([0.1, -0.8, 0.3, 0.6])
+    assert cosine_similarity(scores, scores) == pytest.approx(1.0)
     assert spearman_similarity(scores, scores) == 1.0
     k, jaccard = top_k_jaccard(scores, scores, fraction=0.5)
     assert (k, jaccard) == (2, 1.0)
@@ -96,3 +105,4 @@ def test_compute_metrics_aligns_pairs_without_saved_mapping(tmp_path, monkeypatc
     np.testing.assert_allclose(result.spearman, [1.0, 1.0])
     assert result.top_k.tolist() == [2, 1]
     assert result.top_k_jaccard.tolist() == [1.0, 1.0]
+    np.testing.assert_allclose(result.cosine, [1.0, 1.0])
