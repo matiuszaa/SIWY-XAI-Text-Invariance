@@ -10,6 +10,7 @@ from xai_inv.explanations import explain_texts, timing_summary
 from xai_inv.metrics import compute_metrics
 from xai_inv.quality import apply_filters
 from xai_inv.report import create_report
+from xai_inv.results import write_results
 from xai_inv.review import export_review_sample, summarize_review
 from xai_inv.tracking import log_results
 from xai_inv.transforms import transform_texts
@@ -81,6 +82,8 @@ def metrics(config: ConfigOption = DEFAULT_CONFIG) -> None:
     cfg = load_config(config)
     out_path = compute_metrics(cfg)
     typer.echo(f"[{cfg.name}] metrics written to {out_path}")
+    out_path = write_results(cfg)
+    typer.echo(f"[{cfg.name}] aggregated results written to {out_path}")
 
 
 @app.command()
