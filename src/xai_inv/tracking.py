@@ -6,7 +6,7 @@ from omegaconf import DictConfig, OmegaConf
 
 from xai_inv.explanations import timing_summary
 
-METRIC_NAMES = ["alignment_coverage", "spearman", "top_k_jaccard"]
+METRIC_NAMES = ["alignment_coverage", "spearman", "top_k_jaccard", "cosine"]
 
 
 def tracking_enabled(cfg: DictConfig) -> bool:

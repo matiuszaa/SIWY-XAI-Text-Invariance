@@ -5,6 +5,7 @@ from omegaconf import DictConfig
 
 from xai_inv.explanations import timing_summary
 
+RANKING_METRIC = "spearman"
 REJECTION_REASONS = {
     "transformation_rejected": "Transformation rejected",
     "length_ratio_out_of_range": "Length ratio",
@@ -27,6 +28,69 @@ def _changed_words(original_text: str, transformed_text: str) -> tuple[int, int]
 
 def _markdown_text(text: str) -> str:
     return " ".join(str(text).split()).replace("|", "\\|")
+
+
+def _interval(mean: float, low: float, high: float) -> str:
+    return "—" if pd.isna(mean) else f"{mean:.3f} [{low:.3f}, {high:.3f}]"
+
+
+def rank_methods(results: pd.DataFrame, metric: str = RANKING_METRIC) -> pd.DataFrame:
+    table = results[results.metric.eq(metric)]
+    ranked = table.assign(rank=table.groupby("transformation")["mean"].rank(ascending=False))
+    summary = (
+        ranked.groupby("method")
+        .agg(mean_rank=("rank", "mean"), mean=("mean", "mean"))
+        .reset_index()
+    )
+    return summary.sort_values(["mean_rank", "mean"], ascending=[True, False], ignore_index=True)
+
+
+def _ranking_lines(results: pd.DataFrame, min_gap: float) -> list[str]:
+    transformations = sorted(results.transformation.unique())
+    by_group = results[results.metric.eq(RANKING_METRIC)].set_index(["method", "transformation"])
+    lines = [
+        "",
+        "## Ranking of XAI methods",
+        "",
+        f"Methods ranked by mean {RANKING_METRIC} within each transformation, "
+        "rank averaged over transformations. Values: mean [bootstrap CI].",
+        "",
+        "| Rank | Method | Mean rank | " + " | ".join(transformations) + " |",
+        "|---:|---|---:|" + "---:|" * len(transformations),
+    ]
+    for position, row in enumerate(rank_methods(results).itertuples(index=False), start=1):
+        cells = []
+        for transformation in transformations:
+            if (row.method, transformation) in by_group.index:
+                group = by_group.loc[(row.method, transformation)]
+                cells.append(_interval(group["mean"], group.ci_low, group.ci_high))
+            else:
+                cells.append("—")
+        lines.append(
+            f"| {position} | {row.method} | {row.mean_rank:.2f} | " + " | ".join(cells) + " |"
+        )
+
+    lines += [
+        "",
+        "## Results with baselines",
+        "",
+        "Normalized = (mean - random) / (rerun - random). It is left empty when the rerun "
+        f"baseline is less than {min_gap} above the random one.",
+        "",
+        "| Transformation | Method | Metric | Pairs | Mean [CI] | Random | Rerun | "
+        "Normalized [CI] |",
+        "|---|---|---|---:|---:|---:|---:|---:|",
+    ]
+    for row in results.sort_values(["transformation", "method", "metric"]).itertuples():
+        normalized = "—"
+        if row.rerun - row.random >= min_gap:
+            normalized = _interval(row.normalized, row.normalized_ci_low, row.normalized_ci_high)
+        lines.append(
+            f"| {row.transformation} | {row.method} | {row.metric} | {row.n_pairs} | "
+            f"{_interval(row.mean, row.ci_low, row.ci_high)} | {_number(row.random)} | "
+            f"{_number(row.rerun)} | {normalized} |"
+        )
+    return lines
 
 
 def create_report(cfg: DictConfig) -> Path:
@@ -181,6 +245,11 @@ def create_report(cfg: DictConfig) -> Path:
                 f"{_number(group.spearman.median())} | {_number(group.top_k_jaccard.mean())} | "
                 f"{_number(group.top_k_jaccard.median())} |"
             )
+
+    results_path = interim_dir / "results.parquet"
+    if results_path.is_file():
+        results = pd.read_parquet(results_path)
+        lines += _ranking_lines(results, float(cfg.metrics.min_baseline_gap))
 
     explanations_path = interim_dir / "explanations.parquet"
     if explanations_path.is_file():
