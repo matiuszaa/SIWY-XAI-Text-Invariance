@@ -24,6 +24,9 @@ METRIC_COLUMNS = [
     "spearman_random",
     "top_k_jaccard_random",
     "cosine_random",
+    "spearman_rerun",
+    "top_k_jaccard_rerun",
+    "cosine_rerun",
 ]
 SIMILARITY_NAMES = ["spearman", "top_k_jaccard", "cosine"]
 
@@ -106,6 +109,18 @@ def random_baseline(
     return {name: float(draws[name].mean()) for name in SIMILARITY_NAMES}
 
 
+def rerun_baseline(
+    main_scores, rerun_scores, word_alignment: list[list[int]], fraction: float
+) -> dict[str, float]:
+    if rerun_scores is None:
+        return {name: float("nan") for name in SIMILARITY_NAMES}
+    if len(rerun_scores) != len(main_scores):
+        raise ValueError("Rerun explanation has a different number of words")
+    same_words = [[i] if targets else [] for i, targets in enumerate(word_alignment)]
+    main, rerun = align_attributions(main_scores, rerun_scores, same_words)
+    return similarities(main, rerun, fraction)
+
+
 def compute_metrics(cfg: DictConfig) -> Path:
     interim_dir = Path(cfg.paths.interim)
     pairs_path = interim_dir / "filtered_pairs.parquet"
@@ -145,6 +160,10 @@ def compute_metrics(cfg: DictConfig) -> Path:
     main = explanations[explanations.run.eq("main")]
     methods = sorted(main.method.unique())
     scores = {(row.text_key, row.method): row.scores for row in main.itertuples(index=False)}
+    reruns = {
+        (row.text_key, row.method): row.scores
+        for row in explanations[explanations.run.eq("rerun")].itertuples(index=False)
+    }
     aligner = None
     rows = []
     for pair in pairs[pairs.filter_status.eq("accepted")].itertuples(index=False):
@@ -169,6 +188,9 @@ def compute_metrics(cfg: DictConfig) -> Path:
                 [int(cfg.seed), int(text_key(f"{pair.pair_id}:{method}"), 16)]
             )
             baseline = random_baseline(original, transformed, fraction, n_random, rng)
+            rerun = rerun_baseline(
+                scores[keys[0], method], reruns.get((keys[0], method)), word_alignment, fraction
+            )
             rows.append(
                 {
                     "pair_id": pair.pair_id,
@@ -181,6 +203,7 @@ def compute_metrics(cfg: DictConfig) -> Path:
                     "top_k": top_k_jaccard(original, transformed, fraction)[0],
                     **similarities(original, transformed, fraction),
                     **{f"{name}_random": value for name, value in baseline.items()},
+                    **{f"{name}_rerun": value for name, value in rerun.items()},
                 }
             )
 

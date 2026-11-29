@@ -11,6 +11,7 @@ from xai_inv.metrics import (
     compute_metrics,
     cosine_similarity,
     random_baseline,
+    rerun_baseline,
     spearman_similarity,
     top_k_jaccard,
 )
@@ -61,6 +62,22 @@ def test_random_baseline_is_seeded_and_near_chance():
 def test_random_baseline_is_nan_for_too_short_vectors():
     result = random_baseline(np.array([1.0]), np.array([2.0]), 0.5, 5, np.random.default_rng(0))
     assert np.isnan(result["spearman"])
+
+
+def test_rerun_baseline_uses_only_aligned_words():
+    main = [0.1, 0.9, -0.2, 0.5]
+    result = rerun_baseline(main, [0.1, -5.0, -0.2, 0.5], [[0], [], [3], [1]], fraction=0.5)
+    assert result == pytest.approx({"spearman": 1.0, "top_k_jaccard": 1.0, "cosine": 1.0})
+
+
+def test_rerun_baseline_is_nan_for_deterministic_explainers():
+    result = rerun_baseline([0.1, 0.2], None, [[0], [1]], fraction=0.5)
+    assert all(np.isnan(value) for value in result.values())
+
+
+def test_rerun_baseline_rejects_different_words():
+    with pytest.raises(ValueError, match="different number of words"):
+        rerun_baseline([0.1, 0.2], [0.1], [[0], [1]], fraction=0.5)
 
 
 def test_identical_attributions_have_perfect_metrics():
@@ -127,6 +144,8 @@ def test_compute_metrics_aligns_pairs_without_saved_mapping(tmp_path, monkeypatc
     assert result.top_k_jaccard.tolist() == [1.0, 1.0]
     np.testing.assert_allclose(result.cosine, [1.0, 1.0])
     assert (result.spearman_random < 1.0).all()
+    expected = spearman_similarity(np.array([0.1, 0.9, -0.2]), np.array([0.0, 0.0, 1.0]))
+    np.testing.assert_allclose(result.spearman_rerun, [expected, -1.0])
     assert (
         result.spearman_random.iloc[0] == pd.read_parquet(compute_metrics(cfg)).spearman_random[0]
     )
