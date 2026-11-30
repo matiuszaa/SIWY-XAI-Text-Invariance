@@ -19,6 +19,9 @@ make install
 
 Bez `make`: `uv sync`, potem `uv run pre-commit install`.
 
+Testy: `make test`. Testy oznaczone jako `slow` ładują prawdziwe modele z Hugging Face i uruchamia je
+`make test-slow`.
+
 ## Użycie
 
 Punktem wejścia jest CLI `xai-inv` (`src/xai_inv/cli.py`):
@@ -40,8 +43,8 @@ xai-inv review-summary --config configs/small.yaml
 | `review`         | próbka par do ręcznej oceny (bez wyników SBERT)                              | gotowy                               |
 | `review-summary` | porównanie ręcznej oceny z progami SBERT                                     | gotowy                               |
 | `explain`        | atrybucje IG, LIME i SHAP (ferret) zagregowane do słów, czas każdego wyjaśnienia | gotowy                           |
-| `metrics`        | wyrównanie słów (simalign), Spearman, Top-k Jaccard                          | gotowy; cosinus i baseline'y w tyg. 5 |
-| `report`         | tabele per transformacja i metoda XAI, czasy, log do W&B                     | gotowy; wykresy i ranking w tyg. 7   |
+| `metrics`        | simalign, Spearman, Top-k Jaccard, cosinus, baseline'y, bootstrap            | gotowy                               |
+| `report`         | tabele, ranking metod XAI z przedziałami ufności, czasy, log do W&B          | gotowy; wykresy w tyg. 7             |
 
 `review` i `review-summary` nie są częścią `run`, bo wymagają ręcznej oceny par.
 
@@ -85,7 +88,8 @@ data/interim[/<config>]/filtered_pairs.parquet pairs.parquet + predykcje detekto
 data/interim[/<config>]/review.csv            próbka par do ręcznej oceny (meaning_preserved: tak/nie, notes)
 data/interim[/<config>]/review_summary.md     wynik ręcznej oceny dla progów SBERT
 data/interim[/<config>]/explanations.parquet  jeden wiersz na (tekst, metoda, bieg): text_key, method, run (main/rerun), words, scores, seconds
-data/interim[/<config>]/metrics.parquet       jeden wiersz na (para, metoda): word_alignment, alignment_coverage, spearman, top_k_jaccard
+data/interim[/<config>]/metrics.parquet       jeden wiersz na (para, metoda): word_alignment, alignment_coverage, spearman, top_k_jaccard, cosine oraz baseline'y *_random i *_rerun
+data/interim[/<config>]/results.parquet       jeden wiersz na (transformacja, metoda, metryka): mean, ci_low, ci_high, random, rerun, normalized
 data/interim[/<config>]/report.md             raport z tabelami
 ```
 

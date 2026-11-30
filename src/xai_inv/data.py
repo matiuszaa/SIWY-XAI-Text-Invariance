@@ -73,13 +73,26 @@ def sample_texts(
     return pd.concat(parts).sort_values("text_id").reset_index(drop=True)
 
 
+def sample_settings(cfg: DictConfig) -> dict:
+    return {
+        "dataset": cfg.data.dataset,
+        "revision": cfg.data.revision,
+        "seed": cfg.seed,
+        "n_texts": cfg.data.n_texts,
+        "min_words": cfg.data.min_words,
+        "max_words": cfg.data.max_words,
+    }
+
+
 def prepare(cfg: DictConfig) -> Path:
     out_dir = Path(cfg.paths.interim)
     out_path = out_dir / "texts.parquet"
     manifest_path = out_dir / "texts.json"
+    settings = sample_settings(cfg)
     if out_path.is_file() and manifest_path.is_file():
         manifest = json.loads(manifest_path.read_text())
-        if manifest["sha256_texts"] == sha256_texts(pd.read_parquet(out_path)):
+        same_settings = all(manifest.get(key) == value for key, value in settings.items())
+        if same_settings and manifest["sha256_texts"] == sha256_texts(pd.read_parquet(out_path)):
             return out_path
 
     raw_path = download_hc3(cfg.data.dataset, cfg.data.revision, Path(cfg.paths.raw))
@@ -94,12 +107,9 @@ def prepare(cfg: DictConfig) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     texts.to_parquet(out_path, index=False)
     manifest = {
-        "dataset": cfg.data.dataset,
-        "revision": cfg.data.revision,
+        **settings,
         "file": HC3_FILE,
         "sha256_raw": sha256_file(raw_path),
-        "seed": cfg.seed,
-        "n_texts": len(texts),
         "n_human": int((texts.label == LABELS["human"]).sum()),
         "n_chatgpt": int((texts.label == LABELS["chatgpt"]).sum()),
         "sha256_texts": sha256_texts(texts),
