@@ -67,6 +67,7 @@ Pierwsze uruchomienie pobiera modele z Hugging Face (około 3 GB).
 | Plik                 | Teksty | Detektor                                               | Urządzenie | Do czego                                          |
 |----------------------|--------|--------------------------------------------------------|------------|---------------------------------------------------|
 | `configs/smoke.yaml` | 5      | mały RoBERTa z losowymi wagami (`hf-internal-testing`) | CPU        | sprawdzenie, czy kod działa; wyniki bez znaczenia |
+| `configs/pilot.yaml` | 30     | `Hello-SimpleAI/chatgpt-detector-roberta`              | CUDA       | bieg pilotażowy; teksty są podzbiorem `small`     |
 | `configs/small.yaml` | 100    | `Hello-SimpleAI/chatgpt-detector-roberta`              | CUDA       | właściwy eksperyment                              |
 | `configs/full.yaml`  | 200    | `Hello-SimpleAI/chatgpt-detector-roberta`              | CUDA       | rozszerzony eksperyment                           |
 
