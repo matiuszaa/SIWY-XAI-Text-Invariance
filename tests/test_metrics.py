@@ -12,6 +12,7 @@ from xai_inv.metrics import (
     cosine_similarity,
     random_baseline,
     rerun_baseline,
+    similarities,
     spearman_similarity,
     top_k_jaccard,
 )
@@ -155,3 +156,66 @@ def test_compute_metrics_aligns_pairs_without_saved_mapping(tmp_path, monkeypatc
     assert (
         result.spearman_random.iloc[0] == pd.read_parquet(compute_metrics(cfg)).spearman_random[0]
     )
+
+
+def test_identical_texts_give_perfect_scores_through_pipeline(tmp_path):
+    text = "a b c d e f"
+    scores = [0.3, -0.1, 0.8, 0.0, -0.5, 0.2]
+    pd.DataFrame(
+        {
+            "pair_id": ["same"],
+            "text_id": ["t"],
+            "transformation": ["synonyms"],
+            "original_text": [text],
+            "transformed_text": [text],
+            "word_alignment": [list(range(6))],
+            "filter_status": ["accepted"],
+        }
+    ).to_parquet(tmp_path / "filtered_pairs.parquet", index=False)
+    pd.DataFrame(
+        {"text_key": [text_key(text)], "method": ["ig"], "run": ["main"], "scores": [scores]}
+    ).to_parquet(tmp_path / "explanations.parquet", index=False)
+    cfg = OmegaConf.create(
+        {
+            "seed": 0,
+            "paths": {"interim": str(tmp_path)},
+            "metrics": {"top_k_fraction": 0.5, "n_random": 20},
+        }
+    )
+
+    row = pd.read_parquet(compute_metrics(cfg)).iloc[0]
+
+    assert row.spearman == pytest.approx(1.0)
+    assert row.top_k_jaccard == 1.0
+    assert row.cosine == pytest.approx(1.0)
+    assert row.alignment_coverage == 1.0
+    assert row.spearman_random < row.spearman
+
+
+def test_metrics_are_scale_invariant():
+    scores = np.array([0.3, -0.1, 0.8, 0.05, -0.5])
+    result = similarities(scores, 3 * scores, fraction=0.4)
+    assert result == pytest.approx({"spearman": 1.0, "top_k_jaccard": 1.0, "cosine": 1.0})
+
+
+def test_sign_flip_reverses_correlations_but_keeps_top_k():
+    scores = np.array([0.3, -0.1, 0.8, 0.05, -0.5])
+    result = similarities(scores, -scores, fraction=0.4)
+    assert result == pytest.approx({"spearman": -1.0, "top_k_jaccard": 1.0, "cosine": -1.0})
+
+
+def test_fully_unaligned_pair_gives_nan_metrics():
+    original, transformed = align_attributions([1.0, 2.0], [3.0], [[], []])
+    assert len(original) == len(transformed) == 0
+    assert all(np.isnan(value) for value in similarities(original, transformed, 0.1).values())
+
+
+def test_two_original_words_can_share_a_target():
+    original, transformed = align_attributions([1.0, 2.0], [5.0], [[0], [0]])
+    np.testing.assert_allclose(transformed, [5.0, 5.0])
+
+
+def test_top_k_uses_at_least_one_word_and_breaks_ties_by_position():
+    assert top_k_jaccard(np.array([1.0, 2.0, 3.0]), np.array([3.0, 2.0, 1.0]), 0.01) == (1, 0.0)
+    ties = np.ones(4)
+    assert top_k_jaccard(ties, ties, 0.5) == (2, 1.0)

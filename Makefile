@@ -1,4 +1,4 @@
-.PHONY: install lint format test smoke run
+.PHONY: install lint format test test-slow smoke run
 
 CONFIG ?= configs/small.yaml
 
@@ -16,6 +16,9 @@ format:
 
 test:
 	uv run pytest
+
+test-slow:
+	uv run pytest -m slow
 
 smoke:
 	uv run xai-inv run --config configs/smoke.yaml
