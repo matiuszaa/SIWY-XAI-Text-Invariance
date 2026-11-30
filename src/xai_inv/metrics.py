@@ -55,7 +55,7 @@ def align_attributions(
 
 
 def spearman_similarity(original: np.ndarray, transformed: np.ndarray) -> float:
-    if len(original) < 2:
+    if len(original) < 2 or np.ptp(original) == 0 or np.ptp(transformed) == 0:
         return float("nan")
     return float(spearmanr(original, transformed).statistic)
 

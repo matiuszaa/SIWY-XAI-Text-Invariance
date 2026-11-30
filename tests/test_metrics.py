@@ -80,6 +80,12 @@ def test_rerun_baseline_rejects_different_words():
         rerun_baseline([0.1, 0.2], [0.1], [[0], [1]], fraction=0.5)
 
 
+@pytest.mark.filterwarnings("error")
+def test_spearman_is_nan_for_constant_attributions():
+    assert np.isnan(spearman_similarity(np.zeros(4), np.arange(4.0)))
+    assert np.isnan(spearman_similarity(np.arange(4.0), np.ones(4)))
+
+
 def test_identical_attributions_have_perfect_metrics():
     scores = np.array([0.1, -0.8, 0.3, 0.6])
     assert cosine_similarity(scores, scores) == pytest.approx(1.0)
