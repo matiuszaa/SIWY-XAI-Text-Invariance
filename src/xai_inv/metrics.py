@@ -20,7 +20,15 @@ METRIC_COLUMNS = [
     "spearman",
     "top_k",
     "top_k_jaccard",
+    "cosine",
+    "spearman_random",
+    "top_k_jaccard_random",
+    "cosine_random",
+    "spearman_rerun",
+    "top_k_jaccard_rerun",
+    "cosine_rerun",
 ]
+SIMILARITY_NAMES = ["spearman", "top_k_jaccard", "cosine"]
 
 
 def as_targets(word_alignment) -> list[list[int]]:
@@ -47,9 +55,16 @@ def align_attributions(
 
 
 def spearman_similarity(original: np.ndarray, transformed: np.ndarray) -> float:
-    if len(original) < 2:
+    if len(original) < 2 or np.ptp(original) == 0 or np.ptp(transformed) == 0:
         return float("nan")
     return float(spearmanr(original, transformed).statistic)
+
+
+def cosine_similarity(original: np.ndarray, transformed: np.ndarray) -> float:
+    norm = np.linalg.norm(original) * np.linalg.norm(transformed)
+    if len(original) == 0 or norm == 0:
+        return float("nan")
+    return float(np.dot(original, transformed) / norm)
 
 
 def top_k_jaccard(
@@ -66,6 +81,44 @@ def top_k_jaccard(
     original_top = set(np.argsort(-np.abs(original), kind="stable")[:k])
     transformed_top = set(np.argsort(-np.abs(transformed), kind="stable")[:k])
     return k, len(original_top & transformed_top) / len(original_top | transformed_top)
+
+
+def similarities(original: np.ndarray, transformed: np.ndarray, fraction: float) -> dict:
+    return {
+        "spearman": spearman_similarity(original, transformed),
+        "top_k_jaccard": top_k_jaccard(original, transformed, fraction)[1],
+        "cosine": cosine_similarity(original, transformed),
+    }
+
+
+def random_baseline(
+    original: np.ndarray,
+    transformed: np.ndarray,
+    fraction: float,
+    n_permutations: int,
+    rng: np.random.Generator,
+) -> dict[str, float]:
+    draws = pd.DataFrame(
+        [
+            similarities(original, rng.permutation(transformed), fraction)
+            for _ in range(n_permutations)
+        ],
+        columns=SIMILARITY_NAMES,
+        dtype=float,
+    )
+    return {name: float(draws[name].mean()) for name in SIMILARITY_NAMES}
+
+
+def rerun_baseline(
+    main_scores, rerun_scores, word_alignment: list[list[int]], fraction: float
+) -> dict[str, float]:
+    if rerun_scores is None:
+        return {name: float("nan") for name in SIMILARITY_NAMES}
+    if len(rerun_scores) != len(main_scores):
+        raise ValueError("Rerun explanation has a different number of words")
+    same_words = [[i] if targets else [] for i, targets in enumerate(word_alignment)]
+    main, rerun = align_attributions(main_scores, rerun_scores, same_words)
+    return similarities(main, rerun, fraction)
 
 
 def compute_metrics(cfg: DictConfig) -> Path:
@@ -103,9 +156,14 @@ def compute_metrics(cfg: DictConfig) -> Path:
         )
 
     fraction = float(cfg.metrics.top_k_fraction)
+    n_random = int(cfg.metrics.n_random)
     main = explanations[explanations.run.eq("main")]
     methods = sorted(main.method.unique())
     scores = {(row.text_key, row.method): row.scores for row in main.itertuples(index=False)}
+    reruns = {
+        (row.text_key, row.method): row.scores
+        for row in explanations[explanations.run.eq("rerun")].itertuples(index=False)
+    }
     aligner = None
     rows = []
     for pair in pairs[pairs.filter_status.eq("accepted")].itertuples(index=False):
@@ -126,7 +184,13 @@ def compute_metrics(cfg: DictConfig) -> Path:
             original, transformed = align_attributions(
                 scores[keys[0], method], scores[keys[1], method], word_alignment
             )
-            k, jaccard = top_k_jaccard(original, transformed, fraction)
+            rng = np.random.default_rng(
+                [int(cfg.seed), int(text_key(f"{pair.pair_id}:{method}"), 16)]
+            )
+            baseline = random_baseline(original, transformed, fraction, n_random, rng)
+            rerun = rerun_baseline(
+                scores[keys[0], method], reruns.get((keys[0], method)), word_alignment, fraction
+            )
             rows.append(
                 {
                     "pair_id": pair.pair_id,
@@ -136,9 +200,10 @@ def compute_metrics(cfg: DictConfig) -> Path:
                     "word_alignment": word_alignment,
                     "alignment_coverage": alignment_coverage(word_alignment),
                     "n_aligned_words": len(original),
-                    "spearman": spearman_similarity(original, transformed),
-                    "top_k": k,
-                    "top_k_jaccard": jaccard,
+                    "top_k": top_k_jaccard(original, transformed, fraction)[0],
+                    **similarities(original, transformed, fraction),
+                    **{f"{name}_random": value for name, value in baseline.items()},
+                    **{f"{name}_rerun": value for name, value in rerun.items()},
                 }
             )
 

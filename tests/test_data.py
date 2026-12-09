@@ -1,7 +1,10 @@
 import json
 
+import pandas as pd
 import pytest
+from omegaconf import OmegaConf
 
+from xai_inv import data
 from xai_inv.data import load_answers, sample_texts, sha256_texts
 
 
@@ -46,3 +49,43 @@ def test_sample_texts_deterministic(hc3_file):
 def test_sample_texts_not_enough(hc3_file):
     with pytest.raises(ValueError):
         sample_texts(load_answers(hc3_file), n_texts=100, min_words=50, max_words=60, seed=0)
+
+
+def make_cfg(path, n_texts=4, seed=0):
+    return OmegaConf.create(
+        {
+            "seed": seed,
+            "paths": {"raw": str(path / "raw"), "interim": str(path / "interim")},
+            "data": {
+                "dataset": "hc3",
+                "revision": "abc",
+                "n_texts": n_texts,
+                "min_words": 50,
+                "max_words": 60,
+            },
+        }
+    )
+
+
+def test_prepare_reuses_sample_only_for_the_same_settings(tmp_path, hc3_file, monkeypatch):
+    downloads = []
+
+    def fake_download(dataset, revision, raw_dir):
+        downloads.append((dataset, revision))
+        return hc3_file
+
+    monkeypatch.setattr(data, "download_hc3", fake_download)
+
+    out_path = data.prepare(make_cfg(tmp_path))
+    data.prepare(make_cfg(tmp_path))
+    assert len(downloads) == 1
+    assert len(pd.read_parquet(out_path)) == 4
+
+    data.prepare(make_cfg(tmp_path, n_texts=6))
+    assert len(downloads) == 2
+    assert len(pd.read_parquet(out_path)) == 6
+    manifest = json.loads((tmp_path / "interim" / "texts.json").read_text())
+    assert (manifest["n_texts"], manifest["min_words"], manifest["max_words"]) == (6, 50, 60)
+
+    data.prepare(make_cfg(tmp_path, n_texts=6, seed=1))
+    assert len(downloads) == 3

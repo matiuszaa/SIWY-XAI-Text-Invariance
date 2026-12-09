@@ -1,10 +1,16 @@
 import pandas as pd
 from omegaconf import OmegaConf
 
-from xai_inv.report import create_report
+from xai_inv.report import create_report, rank_methods
 
 
-def test_create_report_summarizes_filtering_and_metrics(tmp_path):
+def make_cfg(path):
+    return OmegaConf.create(
+        {"name": "prototype", "paths": {"interim": str(path)}, "metrics": {"min_baseline_gap": 0.1}}
+    )
+
+
+def write_inputs(tmp_path):
     pd.DataFrame(
         {
             "pair_id": ["accepted", "rejected", "invalid", "a-paraphrase"],
@@ -48,9 +54,12 @@ def test_create_report_summarizes_filtering_and_metrics(tmp_path):
     pd.DataFrame(
         {"method": ["ig", "ig"], "device": ["cpu", "cpu"], "seconds": [1.0, 2.0]}
     ).to_parquet(tmp_path / "explanations.parquet", index=False)
-    cfg = OmegaConf.create({"name": "prototype", "paths": {"interim": str(tmp_path)}})
 
-    out_path = create_report(cfg)
+
+def test_create_report_summarizes_filtering_and_metrics(tmp_path):
+    write_inputs(tmp_path)
+
+    out_path = create_report(make_cfg(tmp_path))
 
     assert out_path == tmp_path / "report.md"
     report = out_path.read_text(encoding="utf-8")
@@ -66,3 +75,50 @@ def test_create_report_summarizes_filtering_and_metrics(tmp_path):
     assert report.count("### accepted") == 1
     assert "**Source:** reddit_eli5" in report
     assert "**Question:** Why cats?" in report
+    assert "## Ranking of XAI methods" not in report
+
+
+def make_results():
+    rows = []
+    for transformation, values in [("paraphrase", (0.6, 0.1)), ("synonyms", (0.9, 0.2))]:
+        for method, mean in zip(["ig", "lime"], values, strict=True):
+            rows.append(
+                {
+                    "transformation": transformation,
+                    "method": method,
+                    "metric": "spearman",
+                    "n_pairs": 10,
+                    "mean": mean,
+                    "ci_low": mean - 0.05,
+                    "ci_high": mean + 0.05,
+                    "random": 0.0,
+                    "rerun": 1.0 if method == "ig" else 0.05,
+                    "normalized": mean,
+                    "normalized_ci_low": mean - 0.05,
+                    "normalized_ci_high": mean + 0.05,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def test_rank_methods_averages_rank_over_transformations():
+    ranking = rank_methods(make_results())
+    assert ranking.method.tolist() == ["ig", "lime"]
+    assert ranking.mean_rank.tolist() == [1.0, 2.0]
+
+
+def test_create_report_includes_ranking_and_baselines(tmp_path):
+    write_inputs(tmp_path)
+    make_results().to_parquet(tmp_path / "results.parquet", index=False)
+
+    report = create_report(make_cfg(tmp_path)).read_text(encoding="utf-8")
+
+    assert "| 1 | ig | 1.00 | 0.600 [0.550, 0.650] | 0.900 [0.850, 0.950] |" in report
+    assert "| 2 | lime | 2.00 | 0.100 [0.050, 0.150] | 0.200 [0.150, 0.250] |" in report
+    assert (
+        "| synonyms | ig | spearman | 10 | 0.900 [0.850, 0.950] | 0.000 | 1.000 | "
+        "0.900 [0.850, 0.950] |" in report
+    )
+    assert (
+        "| synonyms | lime | spearman | 10 | 0.200 [0.150, 0.250] | 0.000 | 0.050 | — |" in report
+    )

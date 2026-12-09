@@ -24,6 +24,7 @@ def results_dir(tmp_path):
             "alignment_coverage": [1.0, 0.8, 0.9],
             "spearman": [0.9, 0.4, 0.6],
             "top_k_jaccard": [0.5, 0.2, 0.4],
+            "cosine": [0.9, 0.7, 0.8],
         }
     ).to_parquet(tmp_path / "metrics.parquet", index=False)
     return tmp_path

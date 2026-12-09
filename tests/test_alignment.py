@@ -50,3 +50,24 @@ def test_word_aligner_rejects_texts_longer_than_model_input(aligner, monkeypatch
 def test_word_aligner_rejects_unknown_method():
     with pytest.raises(ValueError, match="Unknown alignment method"):
         alignment.WordAligner("mbert", method="fwd")
+
+
+@pytest.fixture(scope="module")
+def mbert_aligner():
+    return alignment.WordAligner("google-bert/bert-base-multilingual-cased", method="itermax")
+
+
+@pytest.mark.slow
+def test_simalign_aligns_identical_text_to_itself(mbert_aligner):
+    text = "When a person dies, their body stops working and they are no longer alive."
+    assert mbert_aligner.align(text, text) == [[i] for i in range(len(text.split()))]
+
+
+@pytest.mark.slow
+def test_simalign_follows_reordered_words(mbert_aligner):
+    original = "The cat sleeps on the mat."
+    transformed = "On the mat. the cat sleeps"
+    result = mbert_aligner.align(original, transformed)
+    words = transformed.split()
+    assert [words[j] for j in result[1]] == ["cat"]
+    assert [words[j] for j in result[2]] == ["sleeps"]
