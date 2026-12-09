@@ -1,13 +1,20 @@
+import hashlib
+import json
 import random
 import re
+from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
-import numpy as np
 import pandas as pd
-from omegaconf import DictConfig
+import torch
+from omegaconf import DictConfig, OmegaConf
+from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 
 WORD_TOKEN = re.compile(r"^([^A-Za-z]*)([A-Za-z]+)([^A-Za-z]*)$")
+PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
+MAX_NEW_TOKENS = 256
+SAVE_EVERY = 20
 
 
 class Augmenter(Protocol):
@@ -65,6 +72,82 @@ class WordNetSynonymAugmenter:
         return [" ".join(tokens)]
 
 
+def split_sentences(text: str) -> list[list[str]]:
+    import nltk
+
+    try:
+        nltk.data.find("tokenizers/punkt_tab")
+    except LookupError:
+        if not nltk.download("punkt_tab", quiet=True):
+            raise RuntimeError("Could not download the NLTK punkt_tab tokenizer") from None
+    paragraphs = [" ".join(p.split()) for p in PARAGRAPH_BREAK.split(text)]
+    return [nltk.sent_tokenize(p) for p in paragraphs if p]
+
+
+def rewrite_sentences(text: str, rewrite: Callable[[list[str]], list[str]]) -> str:
+    paragraphs = split_sentences(text)
+    sentences = [sentence for paragraph in paragraphs for sentence in paragraph]
+    rewritten = rewrite(sentences)
+    if len(rewritten) != len(sentences):
+        raise ValueError(f"Got {len(rewritten)} rewritten sentences for {len(sentences)}")
+    it = iter(rewritten)
+    return "\n\n".join(" ".join(next(it) for _ in paragraph) for paragraph in paragraphs)
+
+
+class Seq2SeqGenerator:
+    def __init__(
+        self,
+        model_name: str,
+        device: str = "cpu",
+        batch_size: int = 16,
+        prefix: str = "",
+        **generate,
+    ):
+        self.device = torch.device(device)
+        self.batch_size = batch_size
+        self.prefix = prefix
+        self.generate = generate
+        self.tokenizer = AutoTokenizer.from_pretrained(model_name)
+        self.model = AutoModelForSeq2SeqLM.from_pretrained(model_name)
+        self.model.to(self.device).eval()
+
+    @torch.inference_mode()
+    def __call__(self, texts: list[str]) -> list[str]:
+        outputs = []
+        for start in range(0, len(texts), self.batch_size):
+            batch = self.tokenizer(
+                [self.prefix + text for text in texts[start : start + self.batch_size]],
+                padding=True,
+                truncation=True,
+                return_tensors="pt",
+            ).to(self.device)
+            generated = self.model.generate(**batch, **self.generate)
+            decoded = self.tokenizer.batch_decode(generated, skip_special_tokens=True)
+            outputs.extend(text.strip() for text in decoded)
+        return outputs
+
+
+class BackTranslationAugmenter:
+    def __init__(
+        self,
+        forward: Callable[[list[str]], list[str]],
+        backward: Callable[[list[str]], list[str]],
+    ):
+        self.forward = forward
+        self.backward = backward
+
+    def augment(self, text: str) -> list[str]:
+        return [rewrite_sentences(text, lambda sentences: self.backward(self.forward(sentences)))]
+
+
+class ParaphraseAugmenter:
+    def __init__(self, paraphrase: Callable[[list[str]], list[str]]):
+        self.paraphrase = paraphrase
+
+    def augment(self, text: str) -> list[str]:
+        return [rewrite_sentences(text, self.paraphrase)]
+
+
 PAIR_COLUMNS = [
     "pair_id",
     "text_id",
@@ -77,6 +160,7 @@ PAIR_COLUMNS = [
     "word_alignment",
     "transformation_status",
     "transformation_reason",
+    "transform_hash",
 ]
 
 
@@ -122,7 +206,76 @@ def synonym_pair(text: str, augmenter: Augmenter) -> dict[str, object]:
     }
 
 
-def transform_synonyms(cfg: DictConfig) -> Path:
+def rewrite_pair(text: str, augmenter: Augmenter) -> dict[str, object]:
+    candidates = augmenter.augment(text)
+    transformed = candidates[0].strip() if candidates else ""
+    if not transformed:
+        status, reason = "rejected", "no_candidate"
+    elif transformed.split() == text.split():
+        status, reason = "rejected", "unchanged"
+    else:
+        status, reason = "ok", None
+    return {
+        "transformed_text": transformed or None,
+        "transformed_n_words": len(transformed.split()) if transformed else None,
+        "word_alignment": None,
+        "transformation_status": status,
+        "transformation_reason": reason,
+    }
+
+
+PAIR_BUILDERS = {
+    "synonyms": synonym_pair,
+    "backtranslation": rewrite_pair,
+    "paraphrase": rewrite_pair,
+}
+
+
+def build_generator(model_name: str, params: DictConfig, prefix: str = "") -> Seq2SeqGenerator:
+    generate = {"max_new_tokens": MAX_NEW_TOKENS, **OmegaConf.to_container(params.generate)}
+    return Seq2SeqGenerator(
+        model_name,
+        device=params.device,
+        batch_size=int(params.batch_size),
+        prefix=prefix,
+        **generate,
+    )
+
+
+def build_augmenter(name: str, params: DictConfig) -> Augmenter:
+    if name == "synonyms":
+        return build_synonym_augmenter(float(params.fraction))
+    if name == "backtranslation":
+        return BackTranslationAugmenter(
+            build_generator(params.forward_model, params),
+            build_generator(params.backward_model, params),
+        )
+    if name == "paraphrase":
+        return ParaphraseAugmenter(build_generator(params.model, params, prefix=params.prefix))
+    raise ValueError(f"Unknown transformation: {name}")
+
+
+def transform_hash(seed: int, name: str, params: DictConfig) -> str:
+    payload = {"seed": seed, "name": name, "params": OmegaConf.to_container(params)}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def load_cached_pairs(path: Path) -> dict[str, dict]:
+    if not path.is_file():
+        return {}
+    cached = pd.read_parquet(path)
+    if "transform_hash" not in cached.columns:
+        return {}
+    return {pair["pair_id"]: pair for pair in cached.to_dict("records")}
+
+
+def write_pairs(rows: list[dict], path: Path) -> None:
+    tmp_path = path.with_suffix(".tmp")
+    pd.DataFrame(rows, columns=PAIR_COLUMNS).to_parquet(tmp_path, index=False)
+    tmp_path.replace(path)
+
+
+def transform_texts(cfg: DictConfig) -> Path:
     interim_dir = Path(cfg.paths.interim)
     texts_path = interim_dir / "texts.parquet"
     if not texts_path.is_file():
@@ -135,25 +288,41 @@ def transform_synonyms(cfg: DictConfig) -> Path:
         missing = ", ".join(sorted(missing_columns))
         raise ValueError(f"Prepared texts missing required columns: {missing}")
 
-    random.seed(int(cfg.seed))
-    np.random.seed(int(cfg.seed))
-    augmenter = build_synonym_augmenter(float(cfg.transforms.synonyms.fraction))
-
-    rows = []
-    for row in texts.itertuples(index=False):
-        pair = synonym_pair(row.text, augmenter)
-        rows.append(
-            {
-                "pair_id": f"{row.text_id}-synonyms",
-                "text_id": row.text_id,
-                "label": int(row.label),
-                "transformation": "synonyms",
-                "original_text": row.text,
-                "original_n_words": len(row.text.split()),
-                **pair,
-            }
-        )
-
     out_path = interim_dir / "pairs.parquet"
-    pd.DataFrame(rows, columns=PAIR_COLUMNS).to_parquet(out_path, index=False)
+    done = load_cached_pairs(out_path)
+    rows = []
+    n_new = 0
+    for name, params in cfg.transforms.items():
+        if name not in PAIR_BUILDERS:
+            raise ValueError(f"Unknown transformation: {name}")
+        params_hash = transform_hash(int(cfg.seed), name, params)
+        augmenter = None
+        for row in texts.itertuples(index=False):
+            pair_id = f"{row.text_id}-{name}"
+            pair = done.get(pair_id)
+            if (
+                pair is None
+                or pair["transform_hash"] != params_hash
+                or pair["original_text"] != row.text
+            ):
+                if augmenter is None:
+                    augmenter = build_augmenter(name, params)
+                random.seed(f"{cfg.seed}:{pair_id}")
+                pair = {
+                    "pair_id": pair_id,
+                    "text_id": row.text_id,
+                    "label": int(row.label),
+                    "transformation": name,
+                    "original_text": row.text,
+                    "original_n_words": len(row.text.split()),
+                    **PAIR_BUILDERS[name](row.text, augmenter),
+                    "transform_hash": params_hash,
+                }
+                done[pair_id] = pair
+                n_new += 1
+                if n_new % SAVE_EVERY == 0:
+                    write_pairs(list(done.values()), out_path)
+            rows.append(pair)
+
+    write_pairs(rows, out_path)
     return out_path
