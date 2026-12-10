@@ -49,6 +49,10 @@ def run_explainer(
     raise ValueError(f"Unknown explainer: {method}")
 
 
+def text_seed(seed: int, key: str) -> int:
+    return int(hashlib.sha256(f"{seed}:{key}".encode()).hexdigest()[:8], 16)
+
+
 def params_hash(model: str, method: str, params: DictConfig, target: int, seed: int | None) -> str:
     payload = {
         "model": model,
@@ -126,7 +130,7 @@ def explain_texts(cfg: DictConfig) -> Path:
             if entry["is_original"] and "rerun_seed" in params:
                 runs.append(("rerun", params.rerun_seed))
             for run, seed in runs:
-                seed = None if seed is None else int(seed)
+                seed = None if seed is None else text_seed(int(seed), key)
                 expected_hash = params_hash(
                     cfg.detector.model, method, params, entry["target"], seed
                 )
