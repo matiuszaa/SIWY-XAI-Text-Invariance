@@ -15,6 +15,19 @@ WORD_TOKEN = re.compile(r"^([^A-Za-z]*)([A-Za-z]+)([^A-Za-z]*)$")
 PARAGRAPH_BREAK = re.compile(r"\n\s*\n")
 MAX_NEW_TOKENS = 256
 SAVE_EVERY = 20
+WORDNET_POS = {"N": "n", "V": "v", "J": "a", "R": "r"}
+SKIP_TAGS = {"NNP", "NNPS"}
+SKIP_WORDS = {"be", "have", "do"}
+
+
+def ensure_nltk(resource: str, package: str) -> None:
+    import nltk
+
+    try:
+        nltk.data.find(resource)
+    except LookupError:
+        if not nltk.download(package, quiet=True):
+            raise RuntimeError(f"Could not download the NLTK {package} resource") from None
 
 
 class Augmenter(Protocol):
@@ -22,38 +35,76 @@ class Augmenter(Protocol):
 
 
 class WordNetSynonymAugmenter:
-    def __init__(self, fraction: float):
+    def __init__(self, fraction: float, pos_aware: bool = False):
         self.fraction = fraction
+        self.pos_aware = pos_aware
 
     @staticmethod
-    def _candidates(word: str) -> list[str]:
+    def _synsets(word: str, pos: str | None = None) -> list:
         from nltk.corpus import wordnet
 
         try:
-            synsets = wordnet.synsets(word)
+            return wordnet.synsets(word, pos)
         except LookupError:
             import nltk
 
             if not nltk.download("wordnet", quiet=True):
                 raise RuntimeError("Could not download the NLTK WordNet corpus") from None
-            synsets = wordnet.synsets(word)
+            return wordnet.synsets(word, pos)
 
+    @staticmethod
+    def _pos_tag(words: list[str]) -> list[str]:
+        import nltk
+
+        ensure_nltk("taggers/averaged_perceptron_tagger_eng", "averaged_perceptron_tagger_eng")
+        return [tag for _, tag in nltk.pos_tag(words)]
+
+    @classmethod
+    def _candidates(cls, word: str) -> list[str]:
         candidates = {
             lemma.name()
-            for synset in synsets
+            for synset in cls._synsets(word)
             for lemma in synset.lemmas()
             if lemma.name().isalpha() and lemma.name().lower() != word.lower()
         }
         return sorted(candidates)
 
+    @classmethod
+    def _pos_candidates(cls, word: str, tag: str) -> list[str]:
+        pos = WORDNET_POS.get(tag[:1])
+        lower = word.lower()
+        if pos is None or tag in SKIP_TAGS or lower in SKIP_WORDS:
+            return []
+        synsets = cls._synsets(lower, pos)
+        if not synsets:
+            return []
+        lemmas = synsets[0].lemmas()
+        if lower not in {lemma.name().lower() for lemma in lemmas}:
+            return []
+        candidates = [
+            lemma.name()
+            for lemma in sorted(lemmas, key=lambda lemma: -lemma.count())
+            if lemma.name().isalpha() and lemma.name().lower() not in SKIP_WORDS | {lower}
+        ]
+        return candidates[:1]
+
     def augment(self, text: str) -> list[str]:
         tokens = text.split()
+        matches = [WORD_TOKEN.match(token) for token in tokens]
+        if self.pos_aware:
+            words = [
+                match.group(2) if match else token
+                for match, token in zip(matches, tokens, strict=True)
+            ]
+            tags = self._pos_tag(words)
         eligible = []
-        for index, token in enumerate(tokens):
-            match = WORD_TOKEN.match(token)
+        for index, match in enumerate(matches):
             if match is None or len(match.group(2)) < 3:
                 continue
-            candidates = self._candidates(match.group(2))
+            if self.pos_aware:
+                candidates = self._pos_candidates(match.group(2), tags[index])
+            else:
+                candidates = self._candidates(match.group(2))
             if candidates:
                 eligible.append((index, match, candidates))
 
@@ -75,11 +126,7 @@ class WordNetSynonymAugmenter:
 def split_sentences(text: str) -> list[list[str]]:
     import nltk
 
-    try:
-        nltk.data.find("tokenizers/punkt_tab")
-    except LookupError:
-        if not nltk.download("punkt_tab", quiet=True):
-            raise RuntimeError("Could not download the NLTK punkt_tab tokenizer") from None
+    ensure_nltk("tokenizers/punkt_tab", "punkt_tab")
     paragraphs = [" ".join(p.split()) for p in PARAGRAPH_BREAK.split(text)]
     return [nltk.sent_tokenize(p) for p in paragraphs if p]
 
@@ -164,10 +211,10 @@ PAIR_COLUMNS = [
 ]
 
 
-def build_synonym_augmenter(fraction: float) -> Augmenter:
+def build_synonym_augmenter(fraction: float, pos_aware: bool = False) -> Augmenter:
     if not 0 < fraction <= 1:
         raise ValueError(f"synonyms.fraction must be in (0, 1], got {fraction}")
-    return WordNetSynonymAugmenter(fraction)
+    return WordNetSynonymAugmenter(fraction, pos_aware)
 
 
 def synonym_pair(text: str, augmenter: Augmenter) -> dict[str, object]:
@@ -244,7 +291,7 @@ def build_generator(model_name: str, params: DictConfig, prefix: str = "") -> Se
 
 def build_augmenter(name: str, params: DictConfig) -> Augmenter:
     if name == "synonyms":
-        return build_synonym_augmenter(float(params.fraction))
+        return build_synonym_augmenter(float(params.fraction), bool(params.get("pos_aware", False)))
     if name == "backtranslation":
         return BackTranslationAugmenter(
             build_generator(params.forward_model, params),

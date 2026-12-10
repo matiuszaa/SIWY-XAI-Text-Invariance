@@ -3,13 +3,16 @@ from pathlib import Path
 import pandas as pd
 from omegaconf import DictConfig
 
+from xai_inv.data import LABELS
 from xai_inv.explanations import timing_summary
+from xai_inv.results import ALL_LABELS
 
 RANKING_METRIC = "spearman"
 REJECTION_REASONS = {
     "transformation_rejected": "Transformation rejected",
     "length_ratio_out_of_range": "Length ratio",
     "low_semantic_similarity": "SBERT",
+    "low_nli_entailment": "NLI",
     "detector_decision_changed": "Decision changed",
 }
 
@@ -89,6 +92,41 @@ def _ranking_lines(results: pd.DataFrame, min_gap: float) -> list[str]:
             f"| {row.transformation} | {row.method} | {row.metric} | {row.n_pairs} | "
             f"{_interval(row.mean, row.ci_low, row.ci_high)} | {_number(row.random)} | "
             f"{_number(row.rerun)} | {normalized} |"
+        )
+    return lines
+
+
+def _label_lines(results: pd.DataFrame, min_gap: float) -> list[str]:
+    by_label = results.set_index(["transformation", "method", "metric", "label"])
+    lines = [
+        "",
+        "## Results by label",
+        "",
+        "Pairs with human and ChatGPT originals aggregated separately. Values: mean [bootstrap CI] "
+        f"and normalized score (empty when the rerun baseline is less than {min_gap} above "
+        "the random one).",
+        "",
+        "| Transformation | Method | Metric | Human pairs | Human mean [CI] | Human normalized | "
+        "ChatGPT pairs | ChatGPT mean [CI] | ChatGPT normalized |",
+        "|---|---|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    groups = results[results.label.eq(ALL_LABELS)].sort_values(
+        ["transformation", "method", "metric"]
+    )
+    for group in groups.itertuples(index=False):
+        cells = []
+        for label in LABELS:
+            row = by_label.loc[(group.transformation, group.method, group.metric, label)]
+            normalized = row.normalized if row.rerun - row.random >= min_gap else float("nan")
+            cells += [
+                str(int(row.n_pairs)),
+                _interval(row["mean"], row.ci_low, row.ci_high),
+                _number(normalized),
+            ]
+        lines.append(
+            f"| {group.transformation} | {group.method} | {group.metric} | "
+            + " | ".join(cells)
+            + " |"
         )
     return lines
 
@@ -249,7 +287,9 @@ def create_report(cfg: DictConfig) -> Path:
     results_path = interim_dir / "results.parquet"
     if results_path.is_file():
         results = pd.read_parquet(results_path)
-        lines += _ranking_lines(results, float(cfg.metrics.min_baseline_gap))
+        min_gap = float(cfg.metrics.min_baseline_gap)
+        lines += _ranking_lines(results[results.label.eq(ALL_LABELS)], min_gap)
+        lines += _label_lines(results, min_gap)
 
     explanations_path = interim_dir / "explanations.parquet"
     if explanations_path.is_file():

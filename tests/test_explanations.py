@@ -61,16 +61,19 @@ def test_explain_texts_explains_each_accepted_text_once(pairs_dir, calls):
     out_path = explanations.explain_texts(make_cfg(pairs_dir))
     result = pd.read_parquet(out_path)
 
+    def seed(base, text):
+        return explanations.text_seed(base, text_key(text))
+
     assert out_path == pairs_dir / "explanations.parquet"
     assert sorted(calls, key=str) == sorted(
         [
             ("ig", "human original", None),
             ("ig", "human transformed", None),
             ("ig", "human rewritten", None),
-            ("lime", "human original", 42),
-            ("lime", "human original", 43),
-            ("lime", "human transformed", 42),
-            ("lime", "human rewritten", 42),
+            ("lime", "human original", seed(42, "human original")),
+            ("lime", "human original", seed(43, "human original")),
+            ("lime", "human transformed", seed(42, "human transformed")),
+            ("lime", "human rewritten", seed(42, "human rewritten")),
         ],
         key=str,
     )
@@ -113,6 +116,15 @@ def test_timing_summary_skips_rows_without_time():
     assert result["count"].tolist() == [2, 1]
     assert result["mean"].tolist() == [2.0, 10.0]
     assert result["sum"].tolist() == [4.0, 10.0]
+
+
+def test_text_seed_differs_between_texts_and_fits_numpy():
+    a = explanations.text_seed(42, text_key("original"))
+    b = explanations.text_seed(42, text_key("transformed"))
+    assert a == explanations.text_seed(42, text_key("original"))
+    assert a != b
+    assert a != explanations.text_seed(43, text_key("original"))
+    assert all(0 <= s < 2**32 for s in (a, b))
 
 
 def test_run_explainer_rejects_unknown_method():

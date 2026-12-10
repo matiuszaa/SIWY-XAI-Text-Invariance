@@ -20,6 +20,7 @@ def results_dir(tmp_path):
     pd.DataFrame(
         {
             "transformation": ["synonyms", "paraphrase", "paraphrase"],
+            "label": [1, 0, 1],
             "method": ["ig", "ig", "ig"],
             "alignment_coverage": [1.0, 0.8, 0.9],
             "spearman": [0.9, 0.4, 0.6],
@@ -46,7 +47,10 @@ def test_summarize_results(results_dir):
     assert scalars["time/ig/mean_seconds"] == 1.0
     assert scalars["invariance/paraphrase/ig/spearman"] == pytest.approx(0.5)
     assert scalars["invariance/synonyms/ig/alignment_coverage"] == 1.0
-    assert set(tables) == {"filtering", "timing", "invariance"}
+    assert scalars["invariance_human/paraphrase/ig/spearman"] == pytest.approx(0.4)
+    assert scalars["invariance_chatgpt/paraphrase/ig/spearman"] == pytest.approx(0.6)
+    assert "invariance_human/synonyms/ig/spearman" not in scalars
+    assert set(tables) == {"filtering", "timing", "invariance", "invariance_by_label"}
     assert tables["filtering"].pairs.sum() == 3
 
 
@@ -75,6 +79,10 @@ def test_log_results_sends_summary_and_tables(results_dir, monkeypatch):
         return run
 
     monkeypatch.setattr(tracking.wandb, "init", fake_init)
+    monkeypatch.setattr(tracking.wandb, "Table", lambda dataframe: dataframe)
+    pd.DataFrame({"label": ["all"], "mean": [0.5]}).to_parquet(
+        results_dir / "results.parquet", index=False
+    )
 
     assert tracking.log_results(make_cfg(results_dir, "offline"))
     assert (init_kwargs["project"], init_kwargs["mode"], init_kwargs["name"]) == (
@@ -84,5 +92,11 @@ def test_log_results_sends_summary_and_tables(results_dir, monkeypatch):
     )
     assert init_kwargs["config"]["wandb"]["mode"] == "offline"
     assert run.summary["time/ig/mean_seconds"] == 1.0
-    assert set(run.logged) == {"filtering", "timing", "invariance"}
+    assert set(run.logged) == {
+        "filtering",
+        "timing",
+        "invariance",
+        "invariance_by_label",
+        "results",
+    }
     assert run.finished

@@ -12,6 +12,7 @@ from xai_inv.data import text_key
 METRIC_COLUMNS = [
     "pair_id",
     "text_id",
+    "label",
     "transformation",
     "method",
     "word_alignment",
@@ -137,6 +138,7 @@ def compute_metrics(cfg: DictConfig) -> Path:
     required_pair_columns = {
         "pair_id",
         "text_id",
+        "label",
         "transformation",
         "original_text",
         "transformed_text",
@@ -195,6 +197,7 @@ def compute_metrics(cfg: DictConfig) -> Path:
                 {
                     "pair_id": pair.pair_id,
                     "text_id": pair.text_id,
+                    "label": int(pair.label),
                     "transformation": pair.transformation,
                     "method": method,
                     "word_alignment": word_alignment,

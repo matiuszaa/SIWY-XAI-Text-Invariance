@@ -4,9 +4,11 @@ import pandas as pd
 import wandb
 from omegaconf import DictConfig, OmegaConf
 
+from xai_inv.data import LABELS
 from xai_inv.explanations import timing_summary
 
 METRIC_NAMES = ["alignment_coverage", "spearman", "top_k_jaccard", "cosine"]
+LABEL_NAMES = {value: name for name, value in LABELS.items()}
 
 
 def tracking_enabled(cfg: DictConfig) -> bool:
@@ -33,7 +35,23 @@ def summarize_results(
             key = f"invariance/{row['transformation']}/{row['method']}/{metric}"
             scalars[key] = float(row[metric])
 
-    return scalars, {"filtering": filtering, "timing": timing, "invariance": invariance}
+    by_label = (
+        metrics.assign(label=metrics.label.map(LABEL_NAMES))
+        .groupby(["label", "transformation", "method"])[METRIC_NAMES]
+        .mean()
+        .reset_index()
+    )
+    for row in by_label.to_dict("records"):
+        for metric in METRIC_NAMES:
+            key = f"invariance_{row['label']}/{row['transformation']}/{row['method']}/{metric}"
+            scalars[key] = float(row[metric])
+
+    return scalars, {
+        "filtering": filtering,
+        "timing": timing,
+        "invariance": invariance,
+        "invariance_by_label": by_label,
+    }
 
 
 def log_results(cfg: DictConfig) -> bool:
@@ -45,6 +63,9 @@ def log_results(cfg: DictConfig) -> bool:
         pd.read_parquet(interim_dir / "explanations.parquet"),
         pd.read_parquet(interim_dir / "metrics.parquet"),
     )
+    results_path = interim_dir / "results.parquet"
+    if results_path.is_file():
+        tables["results"] = pd.read_parquet(results_path)
     run = wandb.init(
         project=cfg.wandb.project,
         mode=cfg.wandb.mode,

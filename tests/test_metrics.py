@@ -100,6 +100,7 @@ def test_compute_metrics_aligns_pairs_without_saved_mapping(tmp_path, monkeypatc
         {
             "pair_id": ["accepted", "rejected", "unaligned"],
             "text_id": ["a", "b", "a"],
+            "label": [0, 1, 0],
             "transformation": ["synonyms", "synonyms", "backtranslation"],
             "original_text": ["x y z", "x y", "x y z"],
             "transformed_text": ["x y w", "x w", "z x"],
@@ -140,6 +141,7 @@ def test_compute_metrics_aligns_pairs_without_saved_mapping(tmp_path, monkeypatc
     assert out_path == tmp_path / "metrics.parquet"
     assert result.pair_id.tolist() == ["accepted", "unaligned"]
     assert result.method.tolist() == ["ig", "ig"]
+    assert result.label.tolist() == [0, 0]
     assert [[t.tolist() for t in a] for a in result.word_alignment] == [
         [[0], [1], [2]],
         [[1], [], [0]],
@@ -165,6 +167,7 @@ def test_identical_texts_give_perfect_scores_through_pipeline(tmp_path):
         {
             "pair_id": ["same"],
             "text_id": ["t"],
+            "label": [1],
             "transformation": ["synonyms"],
             "original_text": [text],
             "transformed_text": [text],

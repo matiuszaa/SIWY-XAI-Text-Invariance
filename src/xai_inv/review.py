@@ -54,11 +54,13 @@ def parse_answer(value: str) -> bool | None:
     return ANSWERS[value]
 
 
-def threshold_table(annotated: pd.DataFrame, thresholds: list[float]) -> pd.DataFrame:
+def threshold_table(
+    annotated: pd.DataFrame, thresholds: list[float], column: str = "semantic_similarity"
+) -> pd.DataFrame:
     good = annotated.meaning_preserved.astype(bool)
     rows = []
     for threshold in thresholds:
-        kept = annotated.semantic_similarity >= threshold
+        kept = annotated[column] >= threshold
         good_kept = int((kept & good).sum())
         rows.append(
             {
@@ -78,6 +80,22 @@ def _number(value: float) -> str:
     return "—" if pd.isna(value) else f"{value:.3f}"
 
 
+def _threshold_lines(title: str, table: pd.DataFrame) -> list[str]:
+    lines = [
+        "",
+        f"## {title} threshold",
+        "",
+        "| Threshold | Kept | Good kept | Bad kept | Good lost | Precision | Recall |",
+        "|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for row in table.itertuples(index=False):
+        lines.append(
+            f"| {row.threshold:.2f} | {row.kept} | {row.good_kept} | {row.bad_kept} | "
+            f"{row.good_lost} | {_number(row.precision)} | {_number(row.recall)} |"
+        )
+    return lines
+
+
 def summarize_review(cfg: DictConfig) -> Path:
     interim_dir = Path(cfg.paths.interim)
     review_path = interim_dir / "review.csv"
@@ -94,14 +112,15 @@ def summarize_review(cfg: DictConfig) -> Path:
         raise ValueError(f"No annotated pairs in {review_path}")
     pairs = pd.read_parquet(pairs_path)
     annotated = annotated.merge(
-        pairs[["pair_id", "transformation", "semantic_similarity"]],
+        pairs[["pair_id", "transformation", "semantic_similarity", "nli_entailment"]],
         on="pair_id",
         how="left",
         validate="one_to_one",
     )
-    unknown = annotated.pair_id[annotated.semantic_similarity.isna()].tolist()
+    scores = annotated[["semantic_similarity", "nli_entailment"]]
+    unknown = annotated.pair_id[scores.isna().any(axis=1)].tolist()
     if unknown:
-        raise ValueError(f"Annotated pairs without similarity: {', '.join(unknown)}")
+        raise ValueError(f"Annotated pairs without scores: {', '.join(unknown)}")
 
     lines = [
         f"# Manual review: {cfg.name}",
@@ -114,36 +133,30 @@ def summarize_review(cfg: DictConfig) -> Path:
     for name, group in annotated.groupby("transformation", sort=True):
         lines.append(f"| {name} | {len(group)} | {int(group.meaning_preserved.sum())} |")
 
-    lines.extend(
-        [
-            "",
-            "## SBERT threshold",
-            "",
-            "| Threshold | Kept | Good kept | Bad kept | Good lost | Precision | Recall |",
-            "|---:|---:|---:|---:|---:|---:|---:|",
-        ]
+    lines += _threshold_lines("SBERT", threshold_table(annotated, list(cfg.review.thresholds)))
+    lines += _threshold_lines(
+        "NLI",
+        threshold_table(annotated, list(cfg.review.nli_thresholds), column="nli_entailment"),
     )
-    for row in threshold_table(annotated, list(cfg.review.thresholds)).itertuples(index=False):
-        lines.append(
-            f"| {row.threshold:.2f} | {row.kept} | {row.good_kept} | {row.bad_kept} | "
-            f"{row.good_lost} | {_number(row.precision)} | {_number(row.recall)} |"
-        )
 
     lines.extend(
         [
             "",
             "## Pairs that changed meaning",
             "",
-            "| Pair ID | Similarity | Notes |",
-            "|---|---:|---|",
+            "| Pair ID | Similarity | NLI | Notes |",
+            "|---|---:|---:|---|",
         ]
     )
     bad = annotated[~annotated.meaning_preserved.astype(bool)]
     for row in bad.sort_values("semantic_similarity", ascending=False).itertuples(index=False):
         notes = " ".join(row.notes.split()).replace("|", "\\|")
-        lines.append(f"| {row.pair_id} | {row.semantic_similarity:.3f} | {notes} |")
+        lines.append(
+            f"| {row.pair_id} | {row.semantic_similarity:.3f} | {row.nli_entailment:.3f} | "
+            f"{notes} |"
+        )
     if bad.empty:
-        lines.append("| — | — | — |")
+        lines.append("| — | — | — | — |")
 
     out_path = interim_dir / "review_summary.md"
     out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")

@@ -24,6 +24,7 @@ def pairs():
                     "original_text": f"original {i}",
                     "transformed_text": f"{name} {i}",
                     "semantic_similarity": 0.9,
+                    "nli_entailment": 0.9,
                     "filter_status": "accepted",
                 }
             )
@@ -89,8 +90,26 @@ def test_threshold_table_counts_kept_and_lost_pairs():
     assert table.recall.tolist() == [1.0, 0.5, 0.0]
 
 
+def test_threshold_table_uses_given_score_column():
+    annotated = pd.DataFrame(
+        {
+            "semantic_similarity": [0.9, 0.9],
+            "nli_entailment": [0.95, 0.1],
+            "meaning_preserved": [1, 0],
+        }
+    )
+
+    table = threshold_table(annotated, [0.5], column="nli_entailment")
+
+    assert table.kept.tolist() == [1]
+    assert table.precision.tolist() == [1.0]
+
+
 def test_summarize_review_joins_hidden_scores(tmp_path, pairs):
-    pairs.loc[pairs.pair_id.eq("t1-paraphrase"), "semantic_similarity"] = 0.8
+    pairs.loc[pairs.pair_id.eq("t1-paraphrase"), ["semantic_similarity", "nli_entailment"]] = [
+        0.8,
+        0.2,
+    ]
     pairs.to_parquet(tmp_path / "filtered_pairs.parquet", index=False)
     pd.DataFrame(
         {
@@ -102,15 +121,21 @@ def test_summarize_review_joins_hidden_scores(tmp_path, pairs):
         }
     ).to_csv(tmp_path / "review.csv", index=False)
     cfg = OmegaConf.create(
-        {"name": "test", "paths": {"interim": str(tmp_path)}, "review": {"thresholds": [0.85]}}
+        {
+            "name": "test",
+            "paths": {"interim": str(tmp_path)},
+            "review": {"thresholds": [0.85], "nli_thresholds": [0.5]},
+        }
     )
 
     report = summarize_review(cfg).read_text(encoding="utf-8")
 
     assert "Annotated pairs: 2 / 3" in report
     assert "| paraphrase | 2 | 1 |" in report
-    assert "| 0.85 | 1 | 1 | 0 | 0 | 1.000 | 1.000 |" in report
-    assert "| t1-paraphrase | 0.800 | lost the \\| negation |" in report
+    sbert, nli = report.split("## NLI threshold")
+    assert "| 0.85 | 1 | 1 | 0 | 0 | 1.000 | 1.000 |" in sbert
+    assert "| 0.50 | 1 | 1 | 0 | 0 | 1.000 | 1.000 |" in nli
+    assert "| t1-paraphrase | 0.800 | 0.200 | lost the \\| negation |" in nli
 
 
 def test_summarize_review_requires_annotations(tmp_path, pairs):
