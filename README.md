@@ -38,10 +38,10 @@ xai-inv review-summary --config configs/small.yaml
 | Etap             | Co robi                                                                      | Stan                                 |
 |------------------|------------------------------------------------------------------------------|--------------------------------------|
 | `prepare`        | pobranie HC3, filtr 50-150 słów, losowanie                                   | gotowy                               |
-| `transform`      | synonimy WordNet, back-translation EN-DE-EN (MarianMT), parafraza T5         | gotowy                               |
-| `filter`         | stosunek długości, podobieństwo SBERT, ta sama decyzja detektora             | gotowy; próg SBERT do ustalenia      |
-| `review`         | próbka par do ręcznej oceny (bez wyników SBERT)                              | gotowy                               |
-| `review-summary` | porównanie ręcznej oceny z progami SBERT                                     | gotowy                               |
+| `transform`      | synonimy WordNet (wg części mowy), back-translation EN-DE-EN (MarianMT), parafraza T5 | gotowy                      |
+| `filter`         | stosunek długości, podobieństwo SBERT, dwustronne wynikanie NLI, ta sama decyzja detektora | gotowy                 |
+| `review`         | próbka par do ręcznej oceny (bez wyników SBERT i NLI)                        | gotowy                               |
+| `review-summary` | porównanie ręcznej oceny z progami SBERT i NLI                               | gotowy                               |
 | `explain`        | atrybucje IG, LIME i SHAP (ferret) zagregowane do słów, czas każdego wyjaśnienia | gotowy                           |
 | `metrics`        | simalign, Spearman, Top-k Jaccard, cosinus, baseline'y, bootstrap            | gotowy                               |
 | `report`         | tabele, ranking metod XAI z przedziałami ufności, czasy, log do W&B          | gotowy; wykresy w tyg. 7             |
@@ -74,7 +74,8 @@ Pierwsze uruchomienie pobiera modele z Hugging Face (około 3 GB).
 | `configs/small.yaml` | 100    | `Hello-SimpleAI/chatgpt-detector-roberta`              | CUDA       | właściwy eksperyment                              |
 | `configs/full.yaml`  | 200    | `Hello-SimpleAI/chatgpt-detector-roberta`              | CUDA       | rozszerzony eksperyment                           |
 
-`smoke.yaml` używa prawdziwych modeli transformacji, SBERT i simalign, ale mniejszej liczby kroków IG, próbek LIME
+`smoke.yaml` używa prawdziwych modeli transformacji, SBERT i simalign, małego modelu NLI
+(`cross-encoder/nli-deberta-v3-xsmall`), ale mniejszej liczby kroków IG, próbek LIME
 i ewaluacji SHAP. Wszystkie progi i parametry metod są w plikach konfiguracji.
 
 ### Opis tworzonych plików w katalogu `data`
@@ -84,9 +85,9 @@ data/raw/hc3/all.jsonl                        pobrany HC3
 data/interim[/<config>]/texts.parquet         wylosowane pytania i odpowiedzi: text_id, label (0 człowiek, 1 ChatGPT), source, question, text, n_words
 data/interim[/<config>]/texts.json            opis dla texts.parquet
 data/interim[/<config>]/pairs.parquet         pary (oryginał, transformacja): pair_id, transformation, transformed_text, word_alignment (tylko synonimy), transformation_status, transform_hash
-data/interim[/<config>]/filtered_pairs.parquet pairs.parquet + predykcje detektora, length_ratio, semantic_similarity, filter_status, filter_reason
+data/interim[/<config>]/filtered_pairs.parquet pairs.parquet + predykcje detektora, length_ratio, semantic_similarity, nli_entailment, filter_status, filter_reason
 data/interim[/<config>]/review.csv            próbka par do ręcznej oceny (meaning_preserved: tak/nie, notes)
-data/interim[/<config>]/review_summary.md     wynik ręcznej oceny dla progów SBERT
+data/interim[/<config>]/review_summary.md     wynik ręcznej oceny dla progów SBERT i NLI
 data/interim[/<config>]/explanations.parquet  jeden wiersz na (tekst, metoda, bieg): text_key, method, run (main/rerun), words, scores, seconds
 data/interim[/<config>]/metrics.parquet       jeden wiersz na (para, metoda): word_alignment, alignment_coverage, spearman, top_k_jaccard, cosine oraz baseline'y *_random i *_rerun
 data/interim[/<config>]/results.parquet       jeden wiersz na (transformacja, metoda, metryka): mean, ci_low, ci_high, random, rerun, normalized

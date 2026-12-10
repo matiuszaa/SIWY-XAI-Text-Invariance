@@ -63,8 +63,8 @@ def test_create_report_summarizes_filtering_and_metrics(tmp_path):
 
     assert out_path == tmp_path / "report.md"
     report = out_path.read_text(encoding="utf-8")
-    assert "| paraphrase | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |" in report
-    assert "| synonyms | 3 | 1 | 1 | 0 | 1 | 0 | 0 | 1 |" in report
+    assert "| paraphrase | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 0 | 0 |" in report
+    assert "| synonyms | 3 | 1 | 1 | 0 | 1 | 0 | 0 | 0 | 1 |" in report
     assert "| Changed words (synonyms) | 2 / 6 |" in report
     assert "| Mean absolute change in p_chatgpt | 0.200 |" in report
     assert "| Original | 2 | 1 |" in report
