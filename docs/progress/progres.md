@@ -15,3 +15,4 @@
 - [Tydzień 3](tydzien_03.md) - back-translation, parafraza, filtry jakości, ręczna ocena par
 - [Tydzień 4](tydzien_04.md) - simalign, LIME i SHAP, pomiar czasu, W&B
 - [Tydzień 5](tydzien_05.md) - cosinus, baseline'y, bootstrap, ranking, konfiguracja pilotażu
+- [Pilotaż](pilot.md) - 30 tekstów na T4: wyniki, czasy i problemy do rozwiązania przed pełnym biegiem
