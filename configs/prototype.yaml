@@ -19,6 +19,7 @@ detector:
 transforms:
   synonyms:
     fraction: 0.1
+    pos_aware: true
 
 filter:
   min_length_ratio: 0.7

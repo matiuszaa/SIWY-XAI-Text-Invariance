@@ -37,6 +37,98 @@ def test_wordnet_augmenter_preserves_punctuation_and_word_count(monkeypatch):
     assert augmenter.augment("A small cat.") == ["A little cat."]
 
 
+def test_pos_aware_augmenter_uses_tags_of_stripped_words(monkeypatch):
+    augmenter = transforms.WordNetSynonymAugmenter(fraction=1.0, pos_aware=True)
+    tagged = []
+    monkeypatch.setattr(
+        augmenter, "_pos_tag", lambda words: tagged.extend(words) or ["DT", "JJ", "NN"]
+    )
+    monkeypatch.setattr(
+        augmenter,
+        "_pos_candidates",
+        lambda word, tag: ["little"] if (word, tag) == ("small", "JJ") else [],
+    )
+
+    assert augmenter.augment("A small cat.") == ["A little cat."]
+    assert tagged == ["A", "small", "cat"]
+
+
+class FakeLemma:
+    def __init__(self, name, count=0):
+        self._name = name
+        self._count = count
+
+    def name(self):
+        return self._name
+
+    def count(self):
+        return self._count
+
+
+class FakeSynset:
+    def __init__(self, *lemmas):
+        self._lemmas = list(lemmas)
+
+    def lemmas(self):
+        return self._lemmas
+
+
+@pytest.fixture
+def fake_synsets(monkeypatch):
+    calls = []
+    synsets = {
+        ("ice", "n"): [FakeSynset(FakeLemma("ice"), FakeLemma("water_ice"))],
+        ("plane", "n"): [
+            FakeSynset(FakeLemma("airplane", 2), FakeLemma("plane", 5), FakeLemma("aeroplane", 1)),
+            FakeSynset(FakeLemma("plane"), FakeLemma("sheet")),
+        ],
+        ("planes", "n"): [FakeSynset(FakeLemma("airplane"), FakeLemma("plane"))],
+        ("own", "v"): [FakeSynset(FakeLemma("own"), FakeLemma("have"), FakeLemma("possess"))],
+    }
+
+    def lookup(word, pos=None):
+        calls.append((word, pos))
+        return synsets.get((word, pos), [])
+
+    monkeypatch.setattr(transforms.WordNetSynonymAugmenter, "_synsets", staticmethod(lookup))
+    return calls
+
+
+@pytest.mark.parametrize(
+    ("word", "tag", "expected"),
+    [
+        ("Plane", "NN", ["airplane"]),
+        ("ice", "NN", []),
+        ("planes", "NNS", []),
+        ("own", "VBP", ["possess"]),
+        ("have", "VBP", []),
+        ("Paris", "NNP", []),
+        ("the", "DT", []),
+    ],
+)
+def test_pos_candidates_use_most_frequent_sense_of_same_pos(fake_synsets, word, tag, expected):
+    assert transforms.WordNetSynonymAugmenter._pos_candidates(word, tag) == expected
+
+
+def test_pos_candidates_query_wordnet_with_pos(fake_synsets):
+    transforms.WordNetSynonymAugmenter._pos_candidates("Plane", "NN")
+    assert fake_synsets == [("plane", "n")]
+
+
+def test_build_augmenter_reads_pos_aware_flag():
+    params = OmegaConf.create({"fraction": 0.1, "pos_aware": True})
+    assert transforms.build_augmenter("synonyms", params).pos_aware
+    assert not transforms.build_augmenter("synonyms", OmegaConf.create({"fraction": 0.1})).pos_aware
+
+
+def test_transform_hash_depends_on_pos_aware():
+    plain = OmegaConf.create({"fraction": 0.1})
+    pos_aware = OmegaConf.create({"fraction": 0.1, "pos_aware": True})
+    assert transforms.transform_hash(42, "synonyms", plain) != transforms.transform_hash(
+        42, "synonyms", pos_aware
+    )
+
+
 @pytest.mark.parametrize(
     ("result", "reason"),
     [
@@ -194,7 +286,7 @@ def test_transform_texts_writes_pairs(texts_dir, monkeypatch):
     monkeypatch.setattr(
         transforms,
         "build_synonym_augmenter",
-        lambda fraction: FakeAugmenter(["A little cat."]),
+        lambda fraction, pos_aware: FakeAugmenter(["A little cat."]),
     )
 
     out_path = transforms.transform_texts(cfg)

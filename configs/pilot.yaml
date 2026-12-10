@@ -19,6 +19,7 @@ detector:
 transforms:
   synonyms:
     fraction: 0.1
+    pos_aware: true
   backtranslation:
     forward_model: Helsinki-NLP/opus-mt-en-de
     backward_model: Helsinki-NLP/opus-mt-de-en
