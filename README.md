@@ -62,6 +62,14 @@ uv run wandb login
 uv run xai-inv run --config configs/small.yaml
 ```
 
+W Colabie trzeba dodatkowo:
+
+- ustawić `MPLBACKEND=Agg`, bo domyślny backend matplotlib z Colaba nie istnieje w naszym środowisku,
+- trzymać cache modeli na dysku lokalnym (`HF_HOME=/content/hf_cache`), bo wagi czytane z Google Drive bywały
+  niekompletne,
+- podlinkować `data/interim` do katalogu na Google Drive, żeby wyniki przetrwały rozłączenie sesji
+  (`transform` i `explain` wznawiają pracę od miejsca przerwania).
+
 W `smoke.yaml` W&B jest wyłączone (`wandb.mode: disabled`), więc ta konfiguracja działa bez konta i bez GPU.
 Pierwsze uruchomienie pobiera modele z Hugging Face (około 3 GB).
 
