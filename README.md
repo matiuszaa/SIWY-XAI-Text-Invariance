@@ -89,8 +89,8 @@ data/interim[/<config>]/filtered_pairs.parquet pairs.parquet + predykcje detekto
 data/interim[/<config>]/review.csv            próbka par do ręcznej oceny (meaning_preserved: tak/nie, notes)
 data/interim[/<config>]/review_summary.md     wynik ręcznej oceny dla progów SBERT i NLI
 data/interim[/<config>]/explanations.parquet  jeden wiersz na (tekst, metoda, bieg): text_key, method, run (main/rerun), words, scores, seconds
-data/interim[/<config>]/metrics.parquet       jeden wiersz na (para, metoda): word_alignment, alignment_coverage, spearman, top_k_jaccard, cosine oraz baseline'y *_random i *_rerun
-data/interim[/<config>]/results.parquet       jeden wiersz na (transformacja, metoda, metryka): mean, ci_low, ci_high, random, rerun, normalized
+data/interim[/<config>]/metrics.parquet       jeden wiersz na (para, metoda): label, word_alignment, alignment_coverage, spearman, top_k_jaccard, cosine oraz baseline'y *_random i *_rerun
+data/interim[/<config>]/results.parquet       jeden wiersz na (transformacja, etykieta: all/human/chatgpt, metoda, metryka): n_pairs, mean, ci_low, ci_high, random, rerun, normalized
 data/interim[/<config>]/report.md             raport z tabelami
 ```
 

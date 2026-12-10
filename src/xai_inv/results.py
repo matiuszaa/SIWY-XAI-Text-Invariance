@@ -4,11 +4,13 @@ import numpy as np
 import pandas as pd
 from omegaconf import DictConfig
 
-from xai_inv.data import text_key
+from xai_inv.data import LABELS, text_key
 from xai_inv.metrics import SIMILARITY_NAMES
 
+ALL_LABELS = "all"
 RESULT_COLUMNS = [
     "transformation",
+    "label",
     "method",
     "metric",
     "n_pairs",
@@ -40,7 +42,7 @@ def bootstrap_group(
 ) -> dict[str, float]:
     n = len(values)
     if n == 0:
-        return dict.fromkeys(RESULT_COLUMNS[4:], np.nan) | {"n_pairs": 0}
+        return dict.fromkeys(RESULT_COLUMNS[5:], np.nan) | {"n_pairs": 0}
     idx = rng.integers(0, n, size=(n_bootstrap, n))
     means = values[idx].mean(axis=1)
     normalized = normalize(means, random[idx].mean(axis=1), rerun[idx].mean(axis=1))
@@ -67,25 +69,33 @@ def aggregate_results(
         raise ValueError(f"metrics.confidence must be in (0, 1), got {confidence}")
     rows = []
     for (transformation, method), group in metrics.groupby(["transformation", "method"]):
-        for metric in SIMILARITY_NAMES:
-            rerun = group[f"{metric}_rerun"]
-            if rerun.isna().all():
-                rerun = pd.Series(1.0, index=group.index)
-            valid = group[metric].notna() & group[f"{metric}_random"].notna() & rerun.notna()
-            rng = np.random.default_rng(
-                [seed, int(text_key(f"{transformation}:{method}:{metric}"), 16)]
-            )
-            stats = bootstrap_group(
-                group.loc[valid, metric].to_numpy(dtype=float),
-                group.loc[valid, f"{metric}_random"].to_numpy(dtype=float),
-                rerun[valid].to_numpy(dtype=float),
-                n_bootstrap,
-                confidence,
-                rng,
-            )
-            rows.append(
-                {"transformation": transformation, "method": method, "metric": metric, **stats}
-            )
+        for label in [ALL_LABELS, *LABELS]:
+            subset = group if label == ALL_LABELS else group[group.label.eq(LABELS[label])]
+            for metric in SIMILARITY_NAMES:
+                rerun = subset[f"{metric}_rerun"]
+                if rerun.isna().all():
+                    rerun = pd.Series(1.0, index=subset.index)
+                valid = subset[metric].notna() & subset[f"{metric}_random"].notna() & rerun.notna()
+                key = f"{transformation}:{method}:{metric}"
+                if label != ALL_LABELS:
+                    key += f":{label}"
+                stats = bootstrap_group(
+                    subset.loc[valid, metric].to_numpy(dtype=float),
+                    subset.loc[valid, f"{metric}_random"].to_numpy(dtype=float),
+                    rerun[valid].to_numpy(dtype=float),
+                    n_bootstrap,
+                    confidence,
+                    np.random.default_rng([seed, int(text_key(key), 16)]),
+                )
+                rows.append(
+                    {
+                        "transformation": transformation,
+                        "label": label,
+                        "method": method,
+                        "metric": metric,
+                        **stats,
+                    }
+                )
     return pd.DataFrame(rows, columns=RESULT_COLUMNS)
 
 

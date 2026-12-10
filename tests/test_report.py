@@ -81,28 +81,36 @@ def test_create_report_summarizes_filtering_and_metrics(tmp_path):
 def make_results():
     rows = []
     for transformation, values in [("paraphrase", (0.6, 0.1)), ("synonyms", (0.9, 0.2))]:
-        for method, mean in zip(["ig", "lime"], values, strict=True):
-            rows.append(
-                {
-                    "transformation": transformation,
-                    "method": method,
-                    "metric": "spearman",
-                    "n_pairs": 10,
-                    "mean": mean,
-                    "ci_low": mean - 0.05,
-                    "ci_high": mean + 0.05,
-                    "random": 0.0,
-                    "rerun": 1.0 if method == "ig" else 0.05,
-                    "normalized": mean,
-                    "normalized_ci_low": mean - 0.05,
-                    "normalized_ci_high": mean + 0.05,
-                }
-            )
+        for method, base in zip(["ig", "lime"], values, strict=True):
+            for label, shift, n_pairs in [
+                ("all", 0.0, 10),
+                ("human", -0.1, 3),
+                ("chatgpt", 0.0, 7),
+            ]:
+                mean = base + shift
+                rows.append(
+                    {
+                        "transformation": transformation,
+                        "label": label,
+                        "method": method,
+                        "metric": "spearman",
+                        "n_pairs": n_pairs,
+                        "mean": mean,
+                        "ci_low": mean - 0.05,
+                        "ci_high": mean + 0.05,
+                        "random": 0.0,
+                        "rerun": 1.0 if method == "ig" else 0.05,
+                        "normalized": mean,
+                        "normalized_ci_low": mean - 0.05,
+                        "normalized_ci_high": mean + 0.05,
+                    }
+                )
     return pd.DataFrame(rows)
 
 
 def test_rank_methods_averages_rank_over_transformations():
-    ranking = rank_methods(make_results())
+    results = make_results()
+    ranking = rank_methods(results[results.label.eq("all")])
     assert ranking.method.tolist() == ["ig", "lime"]
     assert ranking.mean_rank.tolist() == [1.0, 2.0]
 
@@ -121,4 +129,12 @@ def test_create_report_includes_ranking_and_baselines(tmp_path):
     )
     assert (
         "| synonyms | lime | spearman | 10 | 0.200 [0.150, 0.250] | 0.000 | 0.050 | — |" in report
+    )
+    assert (
+        "| synonyms | ig | spearman | 3 | 0.800 [0.750, 0.850] | 0.800 | "
+        "7 | 0.900 [0.850, 0.950] | 0.900 |" in report
+    )
+    assert (
+        "| synonyms | lime | spearman | 3 | 0.100 [0.050, 0.150] | — | "
+        "7 | 0.200 [0.150, 0.250] | — |" in report
     )
