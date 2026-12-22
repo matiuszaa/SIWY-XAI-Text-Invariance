@@ -20,6 +20,7 @@ transforms:
   synonyms:
     fraction: 0.1
     pos_aware: true
+    allowed_pos: [J, R]
   backtranslation:
     forward_model: Helsinki-NLP/opus-mt-en-de
     backward_model: Helsinki-NLP/opus-mt-de-en
@@ -44,6 +45,8 @@ filter:
   min_similarity: 0.85
   nli_model: MoritzLaurer/DeBERTa-v3-base-mnli-fever-anli
   min_entailment: 0.5
+  fact_preservation: true
+  fact_preservation_transformations: [backtranslation, paraphrase]
   device: cuda
 
 review:

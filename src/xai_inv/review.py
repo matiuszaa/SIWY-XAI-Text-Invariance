@@ -4,6 +4,21 @@ import pandas as pd
 from omegaconf import DictConfig
 
 REVIEW_COLUMNS = ["pair_id", "original_text", "transformed_text", "meaning_preserved", "notes"]
+BLIND_REVIEW_COLUMNS = [
+    "review_id",
+    "original_text",
+    "transformed_text",
+    "meaning_preserved",
+    "notes",
+]
+AUDIT_KEY_COLUMNS = [
+    "review_id",
+    "pair_id",
+    "transformation",
+    "filter_status",
+    "filter_reason",
+    "fact_preservation_reason",
+]
 ANSWERS = {
     "yes": True,
     "y": True,
@@ -43,6 +58,69 @@ def export_review_sample(cfg: DictConfig, force: bool = False) -> Path:
     sample = sample_for_review(pairs, int(cfg.review.n_pairs), int(cfg.seed))
     sample.to_csv(out_path, index=False)
     return out_path
+
+
+def sample_filter_audit(
+    pairs: pd.DataFrame, n_per_stratum: int, seed: int
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Sample accepted and fact-rejected pairs without exposing their strata to the reviewer."""
+    if n_per_stratum < 1:
+        raise ValueError("n_per_stratum must be positive")
+    required = {
+        "pair_id",
+        "transformation",
+        "original_text",
+        "transformed_text",
+        "filter_status",
+        "filter_reason",
+        "fact_preservation_reason",
+    }
+    missing = required - set(pairs.columns)
+    if missing:
+        raise ValueError(f"Pairs missing audit columns: {', '.join(sorted(missing))}")
+
+    strata = [
+        ("accepted", pairs.filter_status.eq("accepted")),
+        ("fact_rejected", pairs.filter_reason.eq("fact_preservation_failed")),
+        ("relation_rejected", pairs.filter_reason.eq("relation_preservation_failed")),
+    ]
+    samples = []
+    for transformation in sorted(pairs.transformation.unique()):
+        by_transformation = pairs[pairs.transformation.eq(transformation)]
+        for offset, (_, mask) in enumerate(strata):
+            group = by_transformation[mask.loc[by_transformation.index]]
+            if not group.empty:
+                samples.append(
+                    group.sample(n=min(n_per_stratum, len(group)), random_state=seed + offset)
+                )
+    if not samples:
+        raise ValueError("No accepted or fact-rejected pairs to audit")
+
+    sampled = pd.concat(samples).sample(frac=1, random_state=seed).reset_index(drop=True)
+    sampled.insert(0, "review_id", [f"R{index:03d}" for index in range(1, len(sampled) + 1)])
+    review = sampled.assign(meaning_preserved="", notes="")[BLIND_REVIEW_COLUMNS]
+    key = sampled[AUDIT_KEY_COLUMNS]
+    return review, key
+
+
+def export_filter_audit_sample(
+    cfg: DictConfig, n_per_stratum: int = 5, force: bool = False
+) -> tuple[Path, Path]:
+    interim_dir = Path(cfg.paths.interim)
+    pairs_path = interim_dir / "filtered_pairs.parquet"
+    if not pairs_path.is_file():
+        raise FileNotFoundError(f"Filtered pairs not found: {pairs_path}. Run 'filter' first.")
+    review_path = interim_dir / "filter_audit_review.csv"
+    key_path = interim_dir / "filter_audit_key.csv"
+    if (review_path.is_file() or key_path.is_file()) and not force:
+        raise FileExistsError("Filter audit files already exist, use --force to overwrite them")
+
+    review, key = sample_filter_audit(
+        pd.read_parquet(pairs_path), n_per_stratum=n_per_stratum, seed=int(cfg.seed)
+    )
+    review.to_csv(review_path, index=False)
+    key.to_csv(key_path, index=False)
+    return review_path, key_path
 
 
 def parse_answer(value: str) -> bool | None:

@@ -8,10 +8,11 @@ from xai_inv import data
 from xai_inv.config import load_config
 from xai_inv.explanations import explain_texts, timing_summary
 from xai_inv.metrics import compute_metrics
+from xai_inv.plots import create_plots
 from xai_inv.quality import apply_filters
 from xai_inv.report import create_report
 from xai_inv.results import write_results
-from xai_inv.review import export_review_sample, summarize_review
+from xai_inv.review import export_filter_audit_sample, export_review_sample, summarize_review
 from xai_inv.tracking import log_results
 from xai_inv.transforms import transform_texts
 
@@ -61,6 +62,18 @@ def review(
     typer.echo(f"[{cfg.name}] pairs for manual review written to {out_path}")
 
 
+@app.command(name="filter-audit-review")
+def filter_audit_review(
+    config: ConfigOption = DEFAULT_CONFIG,
+    n_per_stratum: Annotated[int, typer.Option(min=1)] = 5,
+    force: Annotated[bool, typer.Option(help="Overwrite existing audit files.")] = False,
+) -> None:
+    cfg = load_config(config)
+    review_path, key_path = export_filter_audit_sample(cfg, n_per_stratum, force=force)
+    typer.echo(f"[{cfg.name}] blind audit review written to {review_path}")
+    typer.echo(f"[{cfg.name}] audit key written to {key_path}")
+
+
 @app.command(name="review-summary")
 def review_summary(config: ConfigOption = DEFAULT_CONFIG) -> None:
     cfg = load_config(config)
@@ -93,6 +106,13 @@ def report(config: ConfigOption = DEFAULT_CONFIG) -> None:
     typer.echo(f"[{cfg.name}] report written to {out_path}")
     if log_results(cfg):
         typer.echo(f"[{cfg.name}] results logged to W&B project {cfg.wandb.project}")
+
+
+@app.command()
+def plots(config: ConfigOption = DEFAULT_CONFIG) -> None:
+    cfg = load_config(config)
+    out_path = create_plots(cfg)
+    typer.echo(f"[{cfg.name}] plots written to {out_path}")
 
 
 @app.command()

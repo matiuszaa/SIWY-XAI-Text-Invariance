@@ -19,6 +19,7 @@ def test_synonym_pair_keeps_identity_alignment_for_same_length_result():
     pair = transforms.synonym_pair("A small cat sleeps.", FakeAugmenter(["A little cat sleeps."]))
     assert pair == {
         "transformed_text": "A little cat sleeps.",
+        "transformed_candidates": ["A little cat sleeps."],
         "transformed_n_words": 4,
         "word_alignment": [0, 1, 2, 3],
         "transformation_status": "ok",
@@ -51,6 +52,28 @@ def test_pos_aware_augmenter_uses_tags_of_stripped_words(monkeypatch):
 
     assert augmenter.augment("A small cat.") == ["A little cat."]
     assert tagged == ["A", "small", "cat"]
+
+
+def test_pos_aware_augmenter_can_limit_replacements_to_adjectives_and_adverbs(monkeypatch):
+    augmenter = transforms.WordNetSynonymAugmenter(
+        fraction=1.0, pos_aware=True, allowed_pos=("J", "R")
+    )
+    monkeypatch.setattr(augmenter, "_pos_tag", lambda words: ["NN", "JJ"])
+    monkeypatch.setattr(
+        augmenter,
+        "_pos_candidates",
+        lambda word, tag: {"device": ["machine"], "small": ["little"]}[word],
+    )
+
+    assert augmenter.augment("device small") == ["device little"]
+
+
+def test_pos_aware_augmenter_protects_title_case_identifiers(monkeypatch):
+    augmenter = transforms.WordNetSynonymAugmenter(fraction=1.0, pos_aware=True)
+    monkeypatch.setattr(augmenter, "_pos_tag", lambda words: ["NNP", "NN"])
+    monkeypatch.setattr(augmenter, "_pos_candidates", lambda word, tag: ["other"])
+
+    assert augmenter.augment("Maltida tablets") == ["Maltida other"]
 
 
 class FakeLemma:
@@ -116,8 +139,10 @@ def test_pos_candidates_query_wordnet_with_pos(fake_synsets):
 
 
 def test_build_augmenter_reads_pos_aware_flag():
-    params = OmegaConf.create({"fraction": 0.1, "pos_aware": True})
-    assert transforms.build_augmenter("synonyms", params).pos_aware
+    params = OmegaConf.create({"fraction": 0.1, "pos_aware": True, "allowed_pos": ["J", "R"]})
+    augmenter = transforms.build_augmenter("synonyms", params)
+    assert augmenter.pos_aware
+    assert augmenter.allowed_pos == {"J", "R"}
     assert not transforms.build_augmenter("synonyms", OmegaConf.create({"fraction": 0.1})).pos_aware
 
 
@@ -180,6 +205,7 @@ def test_rewrite_pair_has_no_alignment_yet():
     pair = transforms.rewrite_pair("A cat sleeps.", FakeAugmenter(["The cat is asleep."]))
     assert pair == {
         "transformed_text": "The cat is asleep.",
+        "transformed_candidates": ["The cat is asleep."],
         "transformed_n_words": 4,
         "word_alignment": None,
         "transformation_status": "ok",
@@ -200,6 +226,20 @@ def test_rewrite_pair_rejects_empty_and_unchanged(result, reason):
 def test_paraphrase_rewrites_every_sentence():
     augmenter = transforms.ParaphraseAugmenter(lambda sentences: [f"<{s}>" for s in sentences])
     assert augmenter.augment("One. Two.\n\nThree.") == ["<One.> <Two.>\n\n<Three.>"]
+
+
+def test_paraphrase_generates_one_complete_text_per_candidate():
+    class CandidateGenerator:
+        def candidates(self, sentences, n_candidates):
+            assert n_candidates == 2
+            return [[f"first:{sentence}", f"second:{sentence}"] for sentence in sentences]
+
+    augmenter = transforms.ParaphraseAugmenter(CandidateGenerator(), n_candidates=2)
+
+    assert augmenter.augment("One. Two.") == [
+        "first:One. first:Two.",
+        "second:One. second:Two.",
+    ]
 
 
 @pytest.fixture
@@ -286,7 +326,7 @@ def test_transform_texts_writes_pairs(texts_dir, monkeypatch):
     monkeypatch.setattr(
         transforms,
         "build_synonym_augmenter",
-        lambda fraction, pos_aware: FakeAugmenter(["A little cat."]),
+        lambda fraction, pos_aware, allowed_pos: FakeAugmenter(["A little cat."]),
     )
 
     out_path = transforms.transform_texts(cfg)

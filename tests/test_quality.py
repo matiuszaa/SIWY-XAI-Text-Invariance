@@ -60,6 +60,57 @@ def test_length_ratio():
     assert quality.length_ratio("a b c d", "a b c") == 0.75
 
 
+def test_fact_preservation_detects_changed_numbers_entities_and_negations():
+    original = "They did not sell 2 Acutret tablets in Canada."
+
+    assert quality.fact_preservation_violations(original, original) == []
+    assert quality.fact_preservation_violations(
+        "They did not sell 2 Acutret tablets in Canada.",
+        "They did not sell 3 Acutret tablets in Canada.",
+    ) == ["numbers"]
+    assert quality.fact_preservation_violations(
+        "They did not sell 2 Acutret tablets in Canada.",
+        "They did not sell 2 Acutret tablets in Britain.",
+    ) == ["named_entities"]
+    assert quality.fact_preservation_violations(
+        "They did not sell 2 Acutret tablets in Canada.",
+        "They sold 2 Acutret tablets in Canada.",
+    ) == ["negations"]
+
+
+def test_fact_preservation_ignores_sentence_initial_common_words_and_terminal_punctuation():
+    original = "Electricity changed in 2008. Trajectory remained stable."
+    transformed = "Current changed in 2008, and trajectory remained stable."
+
+    assert quality.fact_preservation_violations(original, transformed) == []
+
+
+def test_fact_preservation_normalizes_number_words_and_negation_forms():
+    original = "The bank has 2 accounts and will not close them."
+    transformed = "The bank has two accounts and won't close them."
+
+    assert quality.fact_preservation_violations(original, transformed) == []
+
+
+def test_numeric_tokens_normalizes_spelled_numbers():
+    assert quality.numeric_tokens("two accounts, 2 loans, and 12 months") == {"2", "12"}
+
+
+def test_relation_preservation_detects_changed_negated_predicate():
+    assert quality.relation_preservation_violations(
+        "A doctor cannot recommend treatment.", "The rash does not require treatment."
+    ) == ["negated_relation"]
+    assert quality.relation_preservation_violations(
+        "Planes do not sink easily.", "Planes are not susceptible to sinking."
+    ) == ["negated_relation"]
+    assert (
+        quality.relation_preservation_violations(
+            "Planes do not sink easily.", "Planes do not sink quickly."
+        )
+        == []
+    )
+
+
 def test_semantic_similarity_is_cosine_of_embeddings(monkeypatch):
     embeddings = {
         "a": [1.0, 0.0],
@@ -118,6 +169,71 @@ def test_apply_filters_records_first_failed_check(tmp_path, monkeypatch):
     assert result.transformed_predicted_label.tolist()[:5] == [0, 0, 0, 1, 0]
     assert result.original_p_chatgpt.tolist()[:5] == [0.1, 0.9, 0.8, 0.3, 0.2]
     assert result.transformed_p_chatgpt.tolist()[:5] == [0.2, 0.4, 0.3, 0.6, 0.1]
+
+
+def test_apply_filters_rejects_changed_facts(tmp_path, monkeypatch):
+    pd.DataFrame(
+        {
+            "original_text": ["They did not sell 2 Acutret tablets in Canada."],
+            "transformed_text": ["They sold 3 Acutret tablets in Britain."],
+            "transformation_status": ["ok"],
+        }
+    ).to_parquet(tmp_path / "pairs.parquet", index=False)
+
+    class OneDetector:
+        def __init__(self, model, device):
+            pass
+
+        def predict(self, texts):
+            return Predictions(np.array([0]), np.array([0.1]))
+
+    class OneNliModel:
+        def __init__(self, model_name, device):
+            pass
+
+    monkeypatch.setattr(quality, "Detector", OneDetector)
+    monkeypatch.setattr(quality, "semantic_similarity", lambda *args: np.array([0.99]))
+    monkeypatch.setattr(quality, "NliModel", OneNliModel)
+    monkeypatch.setattr(quality, "nli_entailment", lambda *args: np.array([0.99]))
+
+    result = pd.read_parquet(quality.apply_filters(make_cfg(tmp_path)))
+
+    assert result.filter_reason.tolist() == ["fact_preservation_failed"]
+    assert result.fact_preservation_reason.tolist() == ["numbers,named_entities,negations"]
+
+
+def test_apply_filters_selects_the_best_passing_candidate(tmp_path, monkeypatch):
+    pd.DataFrame(
+        {
+            "transformation": ["paraphrase"],
+            "original_text": ["a b c d"],
+            "transformed_text": ["a b"],
+            "transformed_candidates": [["a b", "a b c e"]],
+            "transformation_status": ["ok"],
+        }
+    ).to_parquet(tmp_path / "pairs.parquet", index=False)
+
+    class CandidateDetector:
+        def __init__(self, model, device):
+            pass
+
+        def predict(self, texts):
+            return Predictions(np.zeros(len(texts), dtype=int), np.full(len(texts), 0.1))
+
+    class CandidateNliModel:
+        def __init__(self, model_name, device):
+            pass
+
+    monkeypatch.setattr(quality, "Detector", CandidateDetector)
+    monkeypatch.setattr(quality, "semantic_similarity", lambda *args: np.array([0.99, 0.99]))
+    monkeypatch.setattr(quality, "NliModel", CandidateNliModel)
+    monkeypatch.setattr(quality, "nli_entailment", lambda *args: np.array([0.2, 0.99]))
+
+    result = pd.read_parquet(quality.apply_filters(make_cfg(tmp_path)))
+
+    assert result.filter_status.tolist() == ["accepted"]
+    assert result.transformed_text.tolist() == ["a b c e"]
+    assert result.selected_candidate.tolist() == [1]
 
 
 def test_nli_entailment_is_minimum_over_sentences_in_both_directions():

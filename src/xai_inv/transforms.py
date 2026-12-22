@@ -35,9 +35,16 @@ class Augmenter(Protocol):
 
 
 class WordNetSynonymAugmenter:
-    def __init__(self, fraction: float, pos_aware: bool = False):
+    def __init__(
+        self, fraction: float, pos_aware: bool = False, allowed_pos: tuple[str, ...] | None = None
+    ):
         self.fraction = fraction
         self.pos_aware = pos_aware
+        self.allowed_pos = frozenset(allowed_pos or WORDNET_POS)
+
+    @staticmethod
+    def _is_protected_word(word: str) -> bool:
+        return word.isupper() or word.istitle() or any(char.isdigit() for char in word)
 
     @staticmethod
     def _synsets(word: str, pos: str | None = None) -> list:
@@ -101,7 +108,11 @@ class WordNetSynonymAugmenter:
         for index, match in enumerate(matches):
             if match is None or len(match.group(2)) < 3:
                 continue
+            if self._is_protected_word(match.group(2)):
+                continue
             if self.pos_aware:
+                if tags[index][:1] not in self.allowed_pos:
+                    continue
                 candidates = self._pos_candidates(match.group(2), tags[index])
             else:
                 candidates = self._candidates(match.group(2))
@@ -160,6 +171,14 @@ class Seq2SeqGenerator:
 
     @torch.inference_mode()
     def __call__(self, texts: list[str]) -> list[str]:
+        return [candidates[0] for candidates in self.candidates(texts, n_candidates=1)]
+
+    @torch.inference_mode()
+    def candidates(self, texts: list[str], n_candidates: int) -> list[list[str]]:
+        if n_candidates < 1:
+            raise ValueError("n_candidates must be positive")
+        if n_candidates > int(self.generate.get("num_beams", 1)):
+            raise ValueError("n_candidates cannot exceed generate.num_beams")
         outputs = []
         for start in range(0, len(texts), self.batch_size):
             batch = self.tokenizer(
@@ -168,9 +187,14 @@ class Seq2SeqGenerator:
                 truncation=True,
                 return_tensors="pt",
             ).to(self.device)
-            generated = self.model.generate(**batch, **self.generate)
+            generated = self.model.generate(
+                **batch, **self.generate, num_return_sequences=n_candidates
+            )
             decoded = self.tokenizer.batch_decode(generated, skip_special_tokens=True)
-            outputs.extend(text.strip() for text in decoded)
+            outputs.extend(
+                [text.strip() for text in decoded[index : index + n_candidates]]
+                for index in range(0, len(decoded), n_candidates)
+            )
         return outputs
 
 
@@ -188,11 +212,27 @@ class BackTranslationAugmenter:
 
 
 class ParaphraseAugmenter:
-    def __init__(self, paraphrase: Callable[[list[str]], list[str]]):
+    def __init__(self, paraphrase: Seq2SeqGenerator, n_candidates: int = 1):
         self.paraphrase = paraphrase
+        self.n_candidates = n_candidates
 
     def augment(self, text: str) -> list[str]:
-        return [rewrite_sentences(text, self.paraphrase)]
+        paragraphs = split_sentences(text)
+        sentences = [sentence for paragraph in paragraphs for sentence in paragraph]
+        if hasattr(self.paraphrase, "candidates"):
+            candidates_by_sentence = self.paraphrase.candidates(sentences, self.n_candidates)
+        elif self.n_candidates == 1:
+            candidates_by_sentence = [[candidate] for candidate in self.paraphrase(sentences)]
+        else:
+            raise TypeError("Paraphrase generator does not support multiple candidates")
+        outputs = []
+        for candidate_index in range(self.n_candidates):
+            rewritten = [candidates[candidate_index] for candidates in candidates_by_sentence]
+            it = iter(rewritten)
+            outputs.append(
+                "\n\n".join(" ".join(next(it) for _ in paragraph) for paragraph in paragraphs)
+            )
+        return outputs
 
 
 PAIR_COLUMNS = [
@@ -202,6 +242,7 @@ PAIR_COLUMNS = [
     "transformation",
     "original_text",
     "transformed_text",
+    "transformed_candidates",
     "original_n_words",
     "transformed_n_words",
     "word_alignment",
@@ -211,10 +252,12 @@ PAIR_COLUMNS = [
 ]
 
 
-def build_synonym_augmenter(fraction: float, pos_aware: bool = False) -> Augmenter:
+def build_synonym_augmenter(
+    fraction: float, pos_aware: bool = False, allowed_pos: tuple[str, ...] | None = None
+) -> Augmenter:
     if not 0 < fraction <= 1:
         raise ValueError(f"synonyms.fraction must be in (0, 1], got {fraction}")
-    return WordNetSynonymAugmenter(fraction, pos_aware)
+    return WordNetSynonymAugmenter(fraction, pos_aware, allowed_pos)
 
 
 def synonym_pair(text: str, augmenter: Augmenter) -> dict[str, object]:
@@ -223,6 +266,7 @@ def synonym_pair(text: str, augmenter: Augmenter) -> dict[str, object]:
     if not candidates:
         return {
             "transformed_text": None,
+            "transformed_candidates": None,
             "transformed_n_words": None,
             "word_alignment": None,
             "transformation_status": "rejected",
@@ -238,6 +282,7 @@ def synonym_pair(text: str, augmenter: Augmenter) -> dict[str, object]:
     else:
         return {
             "transformed_text": transformed,
+            "transformed_candidates": [transformed],
             "transformed_n_words": len(transformed_words),
             "word_alignment": list(range(len(original_words))),
             "transformation_status": "ok",
@@ -246,6 +291,7 @@ def synonym_pair(text: str, augmenter: Augmenter) -> dict[str, object]:
 
     return {
         "transformed_text": transformed,
+        "transformed_candidates": [transformed],
         "transformed_n_words": len(transformed_words),
         "word_alignment": None,
         "transformation_status": "rejected",
@@ -264,6 +310,7 @@ def rewrite_pair(text: str, augmenter: Augmenter) -> dict[str, object]:
         status, reason = "ok", None
     return {
         "transformed_text": transformed or None,
+        "transformed_candidates": candidates or None,
         "transformed_n_words": len(transformed.split()) if transformed else None,
         "word_alignment": None,
         "transformation_status": status,
@@ -291,14 +338,20 @@ def build_generator(model_name: str, params: DictConfig, prefix: str = "") -> Se
 
 def build_augmenter(name: str, params: DictConfig) -> Augmenter:
     if name == "synonyms":
-        return build_synonym_augmenter(float(params.fraction), bool(params.get("pos_aware", False)))
+        allowed_pos = tuple(params.get("allowed_pos", [])) or None
+        return build_synonym_augmenter(
+            float(params.fraction), bool(params.get("pos_aware", False)), allowed_pos
+        )
     if name == "backtranslation":
         return BackTranslationAugmenter(
             build_generator(params.forward_model, params),
             build_generator(params.backward_model, params),
         )
     if name == "paraphrase":
-        return ParaphraseAugmenter(build_generator(params.model, params, prefix=params.prefix))
+        return ParaphraseAugmenter(
+            build_generator(params.model, params, prefix=params.prefix),
+            n_candidates=int(params.get("n_candidates", 1)),
+        )
     raise ValueError(f"Unknown transformation: {name}")
 
 
