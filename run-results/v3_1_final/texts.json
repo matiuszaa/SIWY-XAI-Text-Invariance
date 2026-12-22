@@ -1,0 +1,13 @@
+{
+  "dataset": "Hello-SimpleAI/HC3",
+  "revision": "4d0ff18143b5a7e1b1e79beb540c04549d1e59d3",
+  "seed": 42,
+  "n_texts": 200,
+  "min_words": 50,
+  "max_words": 150,
+  "file": "all.jsonl",
+  "sha256_raw": "ee231f82283d754050a4dc58ecf9331afaf5daea7283c6da0b096ed0fb2774cf",
+  "n_human": 100,
+  "n_chatgpt": 100,
+  "sha256_texts": "7b6c71f3fa3a26870bd444a44383246a5b98dbb48e572bb6e9f16acd3a65cb00"
+}

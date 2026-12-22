@@ -1,0 +1,8 @@
+version,transformation,accepted,total,rate
+v1 (preliminary),synonyms,147,200,0.735
+v1 (preliminary),backtranslation,99,200,0.495
+v1 (preliminary),paraphrase,62,200,0.31
+v2 (final protocol),synonyms,158,200,0.79
+v2 (final protocol),backtranslation,63,200,0.315
+v2 (final protocol),paraphrase,35,200,0.175
+v3.1 (paraphrase),paraphrase,43,200,0.215
