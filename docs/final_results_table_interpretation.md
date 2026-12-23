@@ -2,7 +2,7 @@
 
 ## Co przedstawia tabela?
 
-Tabela porównuje stabilność wyjaśnień trzech metod XAI — Integrated Gradients (IG), Partition SHAP i LIME — po zmianie tekstu, która ma zachować jego znaczenie. Wynik w każdej komórce to średnia **korelacja rang Spearmana** między atrybucjami wyrównanych słów w tekście oryginalnym i po transformacji.
+Tabela porównuje stabilność wyjaśnień trzech metod XAI - Integrated Gradients (IG), Partition SHAP i LIME - po zmianie tekstu, która ma zachować jego znaczenie. Wynik w każdej komórce to średnia **korelacja rang Spearmana** między atrybucjami wyrównanych słów w tekście oryginalnym i po transformacji.
 
 Spearman przyjmuje wartości od `-1` do `1`:
 
@@ -10,7 +10,7 @@ Spearman przyjmuje wartości od `-1` do `1`:
 - `0` oznacza brak wyraźnej zgodności między wyjaśnieniami;
 - wartość ujemna oznacza odwrócone uporządkowanie ważności.
 
-Im wynik jest bliższy `1`, tym bardziej metoda XAI wskazuje te same słowa jako ważne przed i po transformacji. Wartości w nawiasach kwadratowych w pełnej tabeli są 95% przedziałami ufności wyliczonymi bootstrapem.
+Im wynik jest bliższy `1`, tym bardziej metoda XAI wskazuje te same słowa jako ważne przed i po transformacji. 
 
 ## Finalna tabela
 
@@ -78,6 +78,6 @@ To wzmacnia wiarygodność głównego wniosku, ale oznacza też, że nie mierzym
 
 Synonimy i back-translation pochodzą z v2, czyli głównego finalnego runa z trzema transformacjami. Parafraza pochodzi z v3.1, ponieważ ta wersja wprowadziła lepszą kontrolę jakości: pięciu kandydatów, silniejszy próg obustronnego NLI oraz kontrolę relacji negowanych.
 
-Nie jest to jeden wspólny run wszystkich trzech transformacji. Jest to świadomie wybrany **końcowy zestaw dowodów**: dla każdej transformacji używamy najlepiej zweryfikowanego dostępnego wyniku. Dlatego nie należy interpretować niewielkiej różnicy między parafrazą v2 a v3.1 jako przyczynowego wzrostu lub spadku stabilności XAI — zmienił się również zbiór zaakceptowanych par.
+Nie jest to jeden wspólny run wszystkich trzech transformacji. Jest to świadomie wybrany **końcowy zestaw dowodów**: dla każdej transformacji używamy najlepiej zweryfikowanego dostępnego wyniku. Dlatego nie należy interpretować niewielkiej różnicy między parafrazą v2 a v3.1 jako przyczynowego wzrostu lub spadku stabilności XAI - zmienił się również zbiór zaakceptowanych par.
 
 > W badanym detektorze zachowanie znaczenia tekstu nie gwarantuje zachowania wyjaśnienia. Integrated Gradients i SHAP pozostają stabilne przy małych zmianach leksykalnych, lecz ich stabilność spada po back-translation i parafrazie. LIME jest najmniej stabilny we wszystkich wariantach, a IG daje najlepszy kompromis między stabilnością i kosztem obliczeniowym.
