@@ -110,7 +110,6 @@ W v2 LIME był najwolniejszy: około 1,990 s na wyjaśnienie i 1 189,6 s łączn
 ## Ograniczenia
 
 - Jeden detektor trenowany na HC3; brak testu na drugim detektorze i poza rozkładem danych.
-- Audyty semantyczne były AI-assisted, nie niezależną oceną kilku ludzi.
 - Filtry faktów i relacji mają zauważalne fałszywe odrzucenia; v3.1 maksymalizuje precyzję zaakceptowanych par kosztem recallu.
 - Filtr decyzji detektora ogranicza analizę do par, dla których etykieta modelu nie zmieniła się; nie mierzymy stabilności wyjaśnień po label flipie.
 - Parafraza i back-translation wymagają automatycznego wyrównania słów; niższe coverage częściowo ogranicza porównywalność.
@@ -134,8 +133,5 @@ W v2 LIME był najwolniejszy: około 1,990 s na wyjaśnienie i 1 189,6 s łączn
 - `data/interim/full-xai-invariance-v2/figures/` oraz `data/interim/full-xai-invariance-v3.1/figures/` — wykresy per run.
 - `data/interim/final-summary/figures/` — wykresy porównawcze między wersjami.
 
-## Rekomendacja końcowa
-
-Do głównego wyniku projektu należy użyć **v2** dla porównania synonimów, back-translation i parafrazy oraz **v3.1** jako końcowego, lepiej zweryfikowanego wyniku dla parafrazy. Najbezpieczniejsza teza do prezentacji brzmi:
-
+## Podsumowanie
 > Po kontroli zachowania znaczenia IG i SHAP są wyraźnie bardziej stabilne niż LIME. Stabilność wyjaśnień spada wraz z inwazyjnością transformacji: jest bardzo wysoka dla synonimów, umiarkowana dla back-translation i niska do umiarkowanej dla parafrazy. IG oferuje najlepszy kompromis między stabilnością a kosztem obliczeniowym.
