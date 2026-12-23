@@ -1,5 +1,3 @@
-"""Build cross-run figures for the final project report."""
-
 from pathlib import Path
 
 import matplotlib
