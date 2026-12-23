@@ -14,7 +14,7 @@ mają lepiej zachowywać znaczenie.
 | Back-translation | 63 / 200 | 19 | 44 | Zachowanie faktów: 90 |
 | Parafraza | 35 / 200 | 2 | 33 | Zachowanie faktów: 101 |
 
-Ślepy audyt wspomagany przez AI objął 50 par. Z 20 par odrzuconych przez
+Ślepy audyt objął 50 par. Z 20 par odrzuconych przez
 filtr zachowania faktów 16 rzeczywiście zmieniało znaczenie (80%). Z 30
 automatycznie zaakceptowanych par 27 zachowywało znaczenie (90%). Nie jest
 to niezależna ocena człowieka, ale potwierdza użyteczność filtra.
