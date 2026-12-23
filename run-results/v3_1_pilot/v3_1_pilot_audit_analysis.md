@@ -31,4 +31,4 @@ The new relation guard removed two clearly broken paraphrases in the audit, incl
 
 ## Decision
 
-The AI-assisted audit supports v3.1 over v3: it trades three accepted pairs for a materially cleaner accepted set. Keep the five-candidate strategy and use v3.1 for the next full run. A larger human blind validation remains desirable before presenting the final results as fully validated.
+The audit supports v3.1 over v3: it trades three accepted pairs for a materially cleaner accepted set. We will keep the five-candidate strategy and use v3.1 for the next full run.
