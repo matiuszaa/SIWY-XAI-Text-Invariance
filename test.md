@@ -49,12 +49,5 @@ git rev-parse HEAD
 uv run xai-inv review --config configs/full.yaml
 ```
 
-**7. Co odesłać**
-- Spakowany cały katalog `data/interim/full/`. Najważniejsze pliki to `report.md`, `results.parquet`, `metrics.parquet`, `filtered_pairs.parquet`, `explanations.parquet`, `texts.parquet` i `review.csv`.
-- `full_run.log`.
-- Link do biegu w W&B.
-- Hash commita z kroku 6 i model karty graficznej, bo czasy wyjaśnień w raporcie zależą od GPU.
-
----
 
 Ustawienia z Colaba (`MPLBACKEND`, `HF_HOME`, symlink na Drive) przy biegu lokalnym nie są potrzebne. Gdy dostaniesz pliki, przygotujemy z nich notatkę z wynikami w `docs/progress`.
