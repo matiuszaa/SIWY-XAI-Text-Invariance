@@ -17,7 +17,3 @@ The stratified sample contains 20 of the 50 transformed texts: 10 accepted pairs
 | v3, five candidates | 16/50 | 7/10 (70%) | 3/10 (30%) |
 
 V3 improves raw acceptance from 11 to 16 pairs (+45%), but this audit does not yet support a full v3 run: the accepted-pair quality is lower and the fact rule is much more conservative in this sample. The candidate selector must be improved before scaling.
-
-## Recommended next change
-
-Retain the five candidates, but score them more conservatively: make bidirectional NLI the primary ranking signal and add a rejection for candidate text containing malformed or contradictory key relations. Then rerun the same 50-text pilot and audit another balanced sample before the full XAI run.
