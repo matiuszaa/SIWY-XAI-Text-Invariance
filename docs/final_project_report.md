@@ -2,7 +2,7 @@
 
 ## Streszczenie
 
-Badaliśmy, czy wyjaśnienia klasyfikatora `Hello-SimpleAI/chatgpt-detector-roberta` pozostają stabilne po angielskich transformacjach tekstu zachowujących znaczenie. Użyliśmy 200 tekstów HC3 (po 100 ludzkich i ChatGPT), trzech transformacji — synonimów, tłumaczenia EN→DE→EN i parafrazy — oraz trzech metod XAI: Integrated Gradients (IG), LIME i Partition SHAP.
+Badaliśmy, czy wyjaśnienia klasyfikatora `Hello-SimpleAI/chatgpt-detector-roberta` pozostają stabilne po angielskich transformacjach tekstu zachowujących znaczenie. Użyliśmy 200 tekstów HC3 (po 100 ludzkich i ChatGPT), trzech transformacji - synonimów, tłumaczenia EN→DE→EN i parafrazy - oraz trzech metod XAI: Integrated Gradients (IG), LIME i Partition SHAP.
 
 Głównym wynikiem jest to, że stabilność nie jest pełna i silnie zależy od skali transformacji. W finalnym protokole v2 IG i SHAP są bardzo stabilne przy zamianie synonimów, umiarkowanie stabilne po back-translation, a najsłabsze po parafrazie. LIME jest zdecydowanie najmniej stabilny według bezwzględnych metryk. Końcowy run v3.1 potwierdza ten porządek dla rygorystyczniej wybranych parafraz: IG (Spearman 0.437) > SHAP (0.276) > LIME (0.073).
 
@@ -49,9 +49,9 @@ Kontrola jest jednak konserwatywna. W pełnym audycie v3.1 oceniono 45 par w cie
 
 | Wersja | Synonimy | Back-translation | Parafraza | Razem / zakres |
 |---|---:|---:|---:|---|
-| v1 — wstępna | 147/200 | 99/200 | 62/200 | 308/600 |
-| v2 — finalny protokół | 158/200 | 63/200 | 35/200 | 256/600 |
-| v3.1 — tylko parafraza | — | — | 43/200 | 43/200 |
+| v1 - wstępna | 147/200 | 99/200 | 62/200 | 308/600 |
+| v2 - finalny protokół | 158/200 | 63/200 | 35/200 | 256/600 |
+| v3.1 - tylko parafraza | - | - | 43/200 | 43/200 |
 
 V2 jest bardziej selektywny niż v1, co było zamierzone. V3.1 nie jest trzecią pełną replikacją v2: dotyczy tylko parafrazy, z nowym generowaniem pięciu kandydatów i silniejszym filtrowaniem. Jego wyniki należy zestawiać z kolumną „parafraza”, a nie agregować z v2 do jednego rankingu transformacji.
 
@@ -69,7 +69,7 @@ Top-k Jaccard potwierdza ten obraz: dla synonimów wynosi 0.815 (IG) i 0.811 (SH
 
 Pokrycie wyrównania słów wynosiło 1.000 dla synonimów, 0.980 dla back-translation oraz 0.851 dla parafrazy. Część spadku przy parafrazie wynika więc zarówno ze zmiany atrybucji, jak i z mniejszej liczby bezpośrednio porównywalnych słów.
 
-## Wynik końcowy dla parafrazy — v3.1
+## Wynik końcowy dla parafrazy - v3.1
 
 V3.1 używa wyłącznie par, które przeszły bardziej wymagającą kontrolę. Z 200 tekstów zaakceptowano 43 pary: 6 Human i 37 ChatGPT.
 
