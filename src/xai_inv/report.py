@@ -11,6 +11,8 @@ RANKING_METRIC = "spearman"
 REJECTION_REASONS = {
     "transformation_rejected": "Transformation rejected",
     "length_ratio_out_of_range": "Length ratio",
+    "fact_preservation_failed": "Fact preservation",
+    "relation_preservation_failed": "Negated relation preservation",
     "low_semantic_similarity": "SBERT",
     "low_nli_entailment": "NLI",
     "detector_decision_changed": "Decision changed",

@@ -3,9 +3,13 @@ import pytest
 from omegaconf import OmegaConf
 
 from xai_inv.review import (
+    AUDIT_KEY_COLUMNS,
+    BLIND_REVIEW_COLUMNS,
     REVIEW_COLUMNS,
+    export_filter_audit_sample,
     export_review_sample,
     parse_answer,
+    sample_filter_audit,
     sample_for_review,
     summarize_review,
     threshold_table,
@@ -46,6 +50,63 @@ def test_sample_for_review_is_deterministic(pairs):
     a = sample_for_review(pairs, n_pairs=6, seed=1)
     b = sample_for_review(pairs, n_pairs=6, seed=1)
     pd.testing.assert_frame_equal(a, b)
+
+
+def test_filter_audit_sample_is_blind_and_balanced():
+    rows = []
+    for transformation in ["backtranslation", "paraphrase"]:
+        for status, reason, n in [
+            ("accepted", "passed", 3),
+            ("rejected", "fact_preservation_failed", 2),
+        ]:
+            for index in range(n):
+                rows.append(
+                    {
+                        "pair_id": f"{transformation}-{reason}-{index}",
+                        "transformation": transformation,
+                        "original_text": "original",
+                        "transformed_text": "transformed",
+                        "filter_status": status,
+                        "filter_reason": reason,
+                        "fact_preservation_reason": "numbers" if status == "rejected" else None,
+                    }
+                )
+
+    review, key = sample_filter_audit(pd.DataFrame(rows), n_per_stratum=2, seed=7)
+
+    assert review.columns.tolist() == BLIND_REVIEW_COLUMNS
+    assert key.columns.tolist() == AUDIT_KEY_COLUMNS
+    assert len(review) == len(key) == 8
+    assert set(review.review_id) == set(key.review_id)
+    assert "transformation" not in review.columns
+    assert "filter_status" not in review.columns
+    assert key.groupby(["transformation", "filter_reason"]).size().to_dict() == {
+        ("backtranslation", "fact_preservation_failed"): 2,
+        ("backtranslation", "passed"): 2,
+        ("paraphrase", "fact_preservation_failed"): 2,
+        ("paraphrase", "passed"): 2,
+    }
+
+
+def test_export_filter_audit_sample_writes_review_and_key(tmp_path):
+    pairs = pd.DataFrame(
+        {
+            "pair_id": ["accepted", "fact"],
+            "transformation": ["synonyms", "synonyms"],
+            "original_text": ["a", "a"],
+            "transformed_text": ["b", "b"],
+            "filter_status": ["accepted", "rejected"],
+            "filter_reason": ["passed", "fact_preservation_failed"],
+            "fact_preservation_reason": [None, "numbers"],
+        }
+    )
+    pairs.to_parquet(tmp_path / "filtered_pairs.parquet", index=False)
+    cfg = OmegaConf.create({"seed": 42, "paths": {"interim": str(tmp_path)}})
+
+    review_path, key_path = export_filter_audit_sample(cfg, force=True)
+
+    assert review_path.is_file()
+    assert key_path.is_file()
 
 
 def test_export_review_sample_does_not_overwrite_annotations(tmp_path, pairs):

@@ -93,7 +93,7 @@ data/raw/hc3/all.jsonl                        pobrany HC3
 data/interim[/<config>]/texts.parquet         wylosowane pytania i odpowiedzi: text_id, label (0 człowiek, 1 ChatGPT), source, question, text, n_words
 data/interim[/<config>]/texts.json            opis dla texts.parquet
 data/interim[/<config>]/pairs.parquet         pary (oryginał, transformacja): pair_id, transformation, transformed_text, word_alignment (tylko synonimy), transformation_status, transform_hash
-data/interim[/<config>]/filtered_pairs.parquet pairs.parquet + predykcje detektora, length_ratio, semantic_similarity, nli_entailment, filter_status, filter_reason
+data/interim[/<config>]/filtered_pairs.parquet pairs.parquet + predykcje detektora, length_ratio, semantic_similarity, nli_entailment, fact_preservation_reason, filter_status, filter_reason
 data/interim[/<config>]/review.csv            próbka par do ręcznej oceny (meaning_preserved: tak/nie, notes)
 data/interim[/<config>]/review_summary.md     wynik ręcznej oceny dla progów SBERT i NLI
 data/interim[/<config>]/explanations.parquet  jeden wiersz na (tekst, metoda, bieg): text_key, method, run (main/rerun), words, scores, seconds
