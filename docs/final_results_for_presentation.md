@@ -51,13 +51,3 @@ Nie. Normalizacja wykorzystuje rerun LIME jako górny punkt odniesienia, a sam r
 ## Jakość par użytych do parafrazy
 
 W v3.1 zaakceptowano 43 z 200 par parafraz. Ślepy audyt AI-assisted sprawdził 15 zaakceptowanych par: **15/15 zachowało znaczenie**. To uzasadnia użycie v3.1 jako końcowego wyniku dla parafrazy, ale nie zastępuje przyszłej oceny przez niezależnych ludzi.
-
-## Co jeszcze brakuje
-
-Wynik obliczeniowy jest zamknięty. Do pełnego oddania projektu brakuje tylko elementów prezentacyjno-walidacyjnych, jeśli są wymagane w kursie:
-
-1. **Ręczny, niezależny audyt semantyczny** — najlepiej 2 osoby oceniające w ciemno te same pary oraz zgodność między oceniającymi. Obecny audyt jest AI-assisted.
-2. **Drugi detektor** — potrzebny tylko, jeśli chcemy twierdzić, że wynik generalizuje poza `chatgpt-detector-roberta`.
-3. **Finalna prezentacja / artykuł** — można już przygotować z tej tabeli, wykresu i ograniczeń; nie wymaga kolejnego runa.
-
-Nie należy teraz zmieniać filtrów ani ponownie uruchamiać v2/v3.1, bo zmieniłoby to już zweryfikowany zestaw wyników.
