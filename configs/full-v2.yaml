@@ -50,7 +50,6 @@ filter:
   device: cuda
 
 review:
-  # 30 blind pairs per transformation: synonyms, backtranslation, paraphrase.
   n_pairs: 90
   thresholds: [0.75, 0.8, 0.85, 0.9, 0.95]
   nli_thresholds: [0.1, 0.3, 0.5, 0.7, 0.9]
