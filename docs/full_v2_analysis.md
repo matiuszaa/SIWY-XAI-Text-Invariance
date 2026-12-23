@@ -16,8 +16,7 @@ mają lepiej zachowywać znaczenie.
 
 Ślepy audyt objął 50 par. Z 20 par odrzuconych przez
 filtr zachowania faktów 16 rzeczywiście zmieniało znaczenie (80%). Z 30
-automatycznie zaakceptowanych par 27 zachowywało znaczenie (90%). Nie jest
-to niezależna ocena człowieka, ale potwierdza użyteczność filtra.
+automatycznie zaakceptowanych par 27 zachowywało znaczenie (90%).
 
 ## Główny wynik: stabilność wyjaśnień
 
