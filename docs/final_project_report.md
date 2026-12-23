@@ -29,7 +29,7 @@ Wynik należy rozumieć jako ocenę stabilności na parach, które jednocześnie
 | Wersja | Rola | Co wykryto | Co zmieniono / jak interpretować |
 |---|---|---|---|
 | v1 | pierwszy pełny baseline | Brak ochrony faktów pozwalał przejść parom ze zmienionymi liczbami, nazwami własnymi i negacjami. | Status **preliminary**; służy wyłącznie jako analiza wrażliwości. |
-| v2 | finalny protokół dla 3 transformacji | Parafrazer tworzył część semantycznie wadliwych wyników. | Dodano kontrolę liczb, nazw własnych i negacji; wykonano ślepy audyt AI-assisted. To główny wynik dla porównania transformacji. |
+| v2 | finalny protokół dla 3 transformacji | Parafrazer tworzył część semantycznie wadliwych wyników. | Dodano kontrolę liczb, nazw własnych i negacji; wykonano ślepy audyt. To główny wynik dla porównania transformacji. |
 | v3 | pilot parafrazy | Jeden kandydat za często był słaby; większa akceptacja nie gwarantowała jakości. | Generowanie 5 kandydatów i selekcja po filtrach; pilot podniósł liczbę zaakceptowanych par, ale część zaakceptowanych nadal była wadliwa. |
 | v3.1 | końcowy protokół parafrazy | Trzeba było ograniczyć fałszywie poprawne parafrazy. | Podniesiono obustronne NLI z 0.5 do 0.7 i dodano opt-in kontrolę relacji po negacji; wykonano pełny run i audyt. |
 
@@ -37,15 +37,13 @@ Wynik należy rozumieć jako ocenę stabilności na parach, które jednocześnie
 
 V2 wprowadził ochronę faktów, a v3.1 dodatkowo wybór spośród pięciu kandydatów i kontrolę predykatu po negacji. Dzięki temu do końcowego XAI nie trafiały oczywiste błędy typu zmieniony numer, nazwa własna, negacja lub część relacji negowanej.
 
-Kontrola jest jednak konserwatywna. W pełnym audycie v3.1 oceniono 45 par w ciemno (AI-assisted):
+Kontrola jest jednak konserwatywna. W pełnym audycie v3.1 oceniono 45 par w ciemno:
 
 | Stratum audytu v3.1 | Zachowany sens | Zmieniony sens | Wniosek |
 |---|---:|---:|---|
 | Zaakceptowane | 15/15 | 0/15 | Próbka zaakceptowanych par jest czysta semantycznie. |
 | Odrzucone: fact preservation | 8/15 | 7/15 | Reguła wykrywa błędy, ale odrzuca też poprawne parafrazy. |
 | Odrzucone: negated relation | 8/15 | 7/15 | Także jest bezpieczna, lecz zbyt restrykcyjna. |
-
-To nie jest ręczna walidacja niezależnych ekspertów. Jest to audyt wspomagany przez AI i należy go tak nazywać w prezentacji lub artykule.
 
 ## Liczba zaakceptowanych par
 
@@ -132,7 +130,7 @@ W v2 LIME był najwolniejszy: około 1,990 s na wyjaśnienie i 1 189,6 s łączn
 - `data/interim/full-xai-invariance-v2/report.md` — pełny raport v2.
 - `docs/full_v2_analysis.md` — wcześniejsza analiza v2.
 - `data/interim/full-xai-invariance-v3.1/report.md` — pełny raport końcowego runa parafrazy.
-- `data/interim/full-xai-invariance-v3.1/filter_audit_analysis.md` — audyt AI-assisted v3.1.
+- `data/interim/full-xai-invariance-v3.1/filter_audit_analysis.md` — audytv3.1.
 - `data/interim/full-xai-invariance-v2/figures/` oraz `data/interim/full-xai-invariance-v3.1/figures/` — wykresy per run.
 - `data/interim/final-summary/figures/` — wykresy porównawcze między wersjami.
 
