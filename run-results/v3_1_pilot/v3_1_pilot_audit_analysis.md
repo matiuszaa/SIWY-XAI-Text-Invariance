@@ -1,6 +1,3 @@
-# Paraphrase v3.1 pilot: AI-assisted audit
-
-This is an AI-assisted semantic review, not a human validation. The original blind review CSV remains unchanged; annotations are in `filter_audit_ai_assessment.csv`.
 
 ## Pilot result
 
