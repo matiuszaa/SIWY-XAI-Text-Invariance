@@ -70,7 +70,7 @@ Wysokie wartości LIME po normalizacji do własnego rerunu nie obalają tego wni
 
 ### 5. Wyniki dotyczą wiarygodnych, ale selektywnie wybranych par
 
-Do obliczeń weszły tylko pary, które nie zmieniły decyzji detektora i przeszły filtry długości, SBERT, NLI oraz ochrony faktów. Dla parafrazy v3.1 użyto pięciu kandydatów i wybrano najlepszego; ślepy audyt AI-assisted sprawdził 15 zaakceptowanych par i ocenił wszystkie jako zachowujące znaczenie.
+Do obliczeń weszły tylko pary, które nie zmieniły decyzji detektora i przeszły filtry długości, SBERT, NLI oraz ochrony faktów. Dla parafrazy v3.1 użyto pięciu kandydatów i wybrano najlepszego;
 
 To wzmacnia wiarygodność głównego wniosku, ale oznacza też, że nie mierzymy stabilności wyjaśnień w sytuacji, w której transformacja zmienia decyzję detektora. Jest to świadome ograniczenie eksperymentu: badamy niezmienniczość wyjaśnień przy tej samej decyzji modelu.
 
@@ -79,7 +79,5 @@ To wzmacnia wiarygodność głównego wniosku, ale oznacza też, że nie mierzym
 Synonimy i back-translation pochodzą z v2, czyli głównego finalnego runa z trzema transformacjami. Parafraza pochodzi z v3.1, ponieważ ta wersja wprowadziła lepszą kontrolę jakości: pięciu kandydatów, silniejszy próg obustronnego NLI oraz kontrolę relacji negowanych.
 
 Nie jest to jeden wspólny run wszystkich trzech transformacji. Jest to świadomie wybrany **końcowy zestaw dowodów**: dla każdej transformacji używamy najlepiej zweryfikowanego dostępnego wyniku. Dlatego nie należy interpretować niewielkiej różnicy między parafrazą v2 a v3.1 jako przyczynowego wzrostu lub spadku stabilności XAI — zmienił się również zbiór zaakceptowanych par.
-
-## Zdanie do wykorzystania w prezentacji
 
 > W badanym detektorze zachowanie znaczenia tekstu nie gwarantuje zachowania wyjaśnienia. Integrated Gradients i SHAP pozostają stabilne przy małych zmianach leksykalnych, lecz ich stabilność spada po back-translation i parafrazie. LIME jest najmniej stabilny we wszystkich wariantach, a IG daje najlepszy kompromis między stabilnością i kosztem obliczeniowym.
