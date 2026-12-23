@@ -58,10 +58,7 @@ odporność rankingu na zmianę protokołu filtrowania.
 
 Wyniki według etykiety są opisowe, nie rozstrzygające. Back-translation ma
 tylko 19 zaakceptowanych par ludzkich, a parafraza zaledwie 2. Nie należy więc
-formułować wniosków o różnicy Human--ChatGPT dla parafrazy. Podział dla
-synonimów (76 i 82) jest wystarczająco liczny, ale nadal dodatkowy.
-
-## Wniosek do artykułu
+formułować wniosków o różnicy Human--ChatGPT dla parafrazy.
 
 Po kontroli jakości transformacji IG i SHAP zachowują większą zgodność
 atrybucji niż LIME. Zgodność jest niemal pełna dla synonimów, umiarkowana dla
@@ -75,15 +72,10 @@ Nie należy obniżać progów NLI ani wyłączać filtra faktów: audyt pokazuje
 odrzuca on głównie rzeczywiste zmiany znaczenia. Lepsze są następujące opcje:
 
 1. **Strojenie obecnego generatora w osobnym pilocie.** `repetition_penalty: 10.0`
-   jest bardzo wysoki i sprzyja nienaturalnym substytucjom. Porównaj 1.2, 1.5
-   i brak tej kary na tych samych 50 tekstach, bez zmiany filtrów.
-2. **Generowanie kilku kandydatów na zdanie.** Wygeneruj 3--5 parafraz,
-   odrzuć kandydatów naruszających fakty, a następnie wybierz najwyższy wynik
+   jest bardzo wysoki i sprzyja nienaturalnym substytucjom.
+2. **Generowanie kilku kandydatów na zdanie.** Wygenerować 3--5 parafraz,
+   odrzucić kandydatów naruszających fakty, a następnie wybrać najwyższy wynik
    NLI. Selekcja nie może wykorzystywać wyniku XAI ani predykcji detektora.
 3. **Model instrukcyjny nastawiony na wierność.** Użyj modelu, który potrafi
    wykonać instrukcję: preserve all entities, numbers, negations, and
    agent--action relations; do not add or remove facts. Wymaga to nowego pilota.
-4. **Jeśli brak czasu:** pozostaw parafrazę jako trudną analizę dodatkową,
-   a synonimy i back-translation traktuj jako główne transformacje.
-
-Najmniejsza bezpieczna następna zmiana to pilot z niższym `repetition_penalty`.
