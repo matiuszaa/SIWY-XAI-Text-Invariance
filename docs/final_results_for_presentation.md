@@ -1,4 +1,4 @@
-# Wynik końcowy projektu — wersja do prezentacji
+# Wynik końcowy projektu
 
 ## Jednozdaniowa teza
 
@@ -50,4 +50,4 @@ Nie. Normalizacja wykorzystuje rerun LIME jako górny punkt odniesienia, a sam r
 
 ## Jakość par użytych do parafrazy
 
-W v3.1 zaakceptowano 43 z 200 par parafraz. Ślepy audyt AI-assisted sprawdził 15 zaakceptowanych par: **15/15 zachowało znaczenie**. To uzasadnia użycie v3.1 jako końcowego wyniku dla parafrazy, ale nie zastępuje przyszłej oceny przez niezależnych ludzi.
+W v3.1 zaakceptowano 43 z 200 par parafraz. Ślepy audyt sprawdził 15 zaakceptowanych par: **15/15 zachowało znaczenie**. To uzasadnia użycie v3.1 jako końcowego wyniku dla parafrazy, ale nie zastępuje przyszłej oceny przez niezależnych ludzi.
